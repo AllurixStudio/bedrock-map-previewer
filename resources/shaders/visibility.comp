@@ -1,0 +1,62 @@
+#version 430 core
+layout(local_size_x = 128) in;
+struct Work {
+    vec4 pos;
+    uvec4 item;
+};
+layout(std430, binding = 0) readonly buffer Items { uint raw[]; };
+layout(std430, binding = 1) readonly buffer Jobs { Work jobs[]; };
+layout(std430, binding = 2) readonly buffer Boxes { vec4 box[]; };
+layout(std430, binding = 3) writeonly buffer Bits { uint mask[]; };
+layout(std430, binding = 4) writeonly buffer Prefix { uint sums[]; };
+uniform mat4 view;
+uniform vec2 size;
+uniform int sampleCount;
+uniform vec2 subpixel[8];
+shared uint flags[4];
+void main() {
+    uint g = gl_WorkGroupID.x, i = gl_LocalInvocationID.x;
+    if (i < 4u)
+        flags[i] = 0u;
+    barrier();
+    Work q = jobs[g];
+    uint at = q.item.x + i;
+    if (i < q.item.y) {
+        uint packed_xyz = raw[at * 3u], face = raw[at * 3u + 1u];
+        vec3 cell = vec3(uvec3(packed_xyz, packed_xyz >> 8u, packed_xyz >> 16u) & 255u);
+        vec4 lo = box[face * 2u], hi = box[face * 2u + 1u];
+        if (packed_xyz >= 16777216u) {
+            int axis = int(lo.w) / 2;
+            hi[(axis + 1) % 3] += float((packed_xyz >> 24u) & 15u);
+            hi[(axis + 2) % 3] += float(packed_xyz >> 28u);
+        }
+        if (raw[at * 3u + 2u] != 0u) {
+            lo.y = 0.;
+            hi.y = 1.;
+        }
+        vec3 center = q.pos.xyz + cell + (lo.xyz + hi.xyz) * .5;
+        vec3 halfSpan = (hi.xyz - lo.xyz) * .5;
+        vec4 clip = view * vec4(center, 1.0);
+        vec4 radius = abs(view[0]) * halfSpan.x + abs(view[1]) * halfSpan.y + abs(view[2]) * halfSpan.z;
+        // A box crossing the eye plane is always sent to the normal rasterizer.
+        // Bound the perspective quotient including the change in w across the box.
+        float minW = clip.w - radius.w;
+        vec2 ndc = clip.xy / max(clip.w, 0.0001);
+        vec2 pixel = (ndc * 0.5 + 0.5) * size - 0.5;
+        vec2 reach = (radius.xy + abs(ndc) * radius.w) / max(minW, 0.0001) * 0.5 * size + 0.012;
+        bool touches = minW <= 0.1;
+        for(int index = 0; index < max(1,sampleCount) && !touches; ++index) {
+            vec2 sampleCenter = pixel - (sampleCount == 0 ? vec2(0.0) : subpixel[index]);
+            vec2 lower = max(ceil(sampleCenter - reach), vec2(0.0));
+            vec2 upper = min(floor(sampleCenter + reach), size - 1.0);
+            touches = all(lessThanEqual(lower, upper));
+        }
+        if (touches)
+            atomicOr(flags[i / 32u], 1u << (i & 31u));
+    }
+    barrier();
+    if (i < 4u)
+        mask[g * 4u + i] = flags[i];
+    if (i == 0u)
+        sums[g] = bitCount(flags[0]) + bitCount(flags[1]) + bitCount(flags[2]) + bitCount(flags[3]);
+}

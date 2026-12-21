@@ -1,0 +1,134 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  windows:
+    name: Windows x64 · MSVC
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify dependencies
+        run: python -B scripts/bootstrap.py --packaging
+      - name: Prepare software OpenGL for tests
+        shell: pwsh
+        run: ./scripts/ci/windows-gl.ps1
+      - name: Build, test and package
+        run: ./scripts/compile.ps1 -Target package
+        env:
+          GALLIUM_DRIVER: llvmpipe
+      - name: Check version, installation and uninstallation
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem -LiteralPath dist/packages -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one installer' }
+          $version = $setup[0].VersionInfo.ProductVersion
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Version mismatch: $version vs $env:GITHUB_REF_NAME"
+          }
+          ./tests/windows-package.ps1 -Setup $setup[0].FullName
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: dist/packages/MapPreviewer-*
+          if-no-files-found: error
+          compression-level: 0
+
+  unix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x64 · GCC
+            runner: ubuntu-24.04
+            preset: linux-release
+            archive: linux-x64
+          - name: macOS arm64 · Apple Clang
+            runner: macos-15
+            preset: macos-release
+            archive: macos-arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install X11 and software OpenGL
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libgl1-mesa-dri xvfb xauth fonts-dejavu-core \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev
+      - name: Install Ninja if absent
+        if: runner.os == 'macOS'
+        run: command -v ninja || brew install ninja
+      - name: Build from verified dependencies
+        run: |
+          python3 -B scripts/bootstrap.py --bundled-sdl
+          cmake --preset ${{ matrix.preset }} -DMP_BUNDLED_SDL=ON
+          cmake --build --preset ${{ matrix.preset }}
+      - name: Test with Mesa and a virtual display
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ctest --preset linux-release
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          SDL_VIDEO_DRIVER: x11
+      - name: Test with native OpenGL
+        if: runner.os == 'macOS'
+        run: ctest --preset macos-release
+      - name: Archive executables and licenses
+        run: |
+          cmake --install build/${{ matrix.preset }}
+          tar -czf MapPreviewer-${{ matrix.archive }}.tar.gz -C dist/${{ matrix.preset }} map-previewer mp-inspect licenses
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.archive }}
+          path: MapPreviewer-${{ matrix.archive }}.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish a verified version tag
+    needs: [windows, unix]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Verify archives and publish
+        working-directory: artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          base="MapPreviewer-$version"
+          sha256sum --check "$base-windows-x64-SHA256SUMS.txt"
+          for platform in linux-x64 macos-arm64; do
+            mv "MapPreviewer-$platform.tar.gz" "$base-$platform.tar.gz"
+          done
+          sha256sum "$base"-*.tar.gz "$base"-*.exe "$base"-*.zip > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+            --title "Map Previewer $GITHUB_REF_NAME" --generate-notes \
+            "$base-windows-x64-setup.exe" "$base-windows-x64-portable.zip" \
+            "$base-linux-x64.tar.gz" "$base-macos-arm64.tar.gz" SHA256SUMS.txt

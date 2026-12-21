@@ -1,0 +1,10 @@
+#pragma once
+namespace mp::shaders {
+inline constexpr char terrain_vert[] = R"shader(@terrain_vert@)shader";
+inline constexpr char terrain_frag[] = R"shader(@terrain_frag@)shader";
+inline constexpr char glass_vert[] = R"shader(@glass_vert@)shader";
+inline constexpr char glass_frag[] = R"shader(@glass_frag@)shader";
+inline constexpr char visibility_comp[] = R"shader(@visibility_comp@)shader";
+inline constexpr char prefix_comp[] = R"shader(@prefix_comp@)shader";
+inline constexpr char compact_comp[] = R"shader(@compact_comp@)shader";
+}

@@ -1,0 +1,29 @@
+body { font-family: viewer; font-size: 14dp; color: #151e2b; margin:0; padding:0; }
+body.dark { color: #fafcff; }
+div { display:block; position:absolute; }
+.button { text-align:center; overflow:hidden; border-radius:10dp; white-space:nowrap; }
+.button:hover { background-color:#879aaa40; }
+.active { background-color:#1677ed; color:#ffffff; }
+.active:hover { background-color:#0a68dc; }
+.selected { background-color:#f9fbffeb; color:#176adc; }
+.dark .selected { background-color:#475468ef; color:#dfefff; }
+.heading {font-size:16dp;overflow:hidden;white-space:nowrap;}
+.note {font-size:12dp;overflow:hidden;white-space:nowrap;}
+.big {font-size:22dp;overflow:hidden;white-space:nowrap;}
+.small {font-size:13dp;}
+.icon {font-size:19dp;}
+.titlebar { background-color:#fafbfff7; border-bottom:1dp #dce2ec; }
+.dark .titlebar { background-color:#171c26f8; border-bottom:1dp #343e50; }
+.divider { background-color:#b5bdce; }
+.rate { color:#245b8e; background-color:#e3eef9; font-size:12dp; border-radius:7dp; }
+.dark .rate { color:#a3d8ff; background-color:#26374b; }
+.cap { border-radius:0dp; }
+.cap.tool { border-radius:7dp; }
+.cap:hover { background-color:#a3afc433; }
+.quit:hover { background-color:#e3475b; }
+.tip { background-color:#202938f2; color:#ffffff; border-radius:7dp; font-size:12dp; text-align:center; pointer-events:none; }
+
+.recent-name, .recent-position, .recent-path { pointer-events:none; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.recent-position { text-align:right; color:#245b8e; }
+.dark .recent-position { color:#a3d8ff; }
+.recent-path { opacity:0.7; }

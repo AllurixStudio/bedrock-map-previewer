@@ -1,0 +1,6 @@
+#pragma once
+namespace mp::embedded {
+inline constexpr char css[] = R"style(@viewer_css@)style";
+inline constexpr char icon[] = R"icon(@viewer_svg@)icon";
+inline constexpr char github[] = R"icon(@github_svg@)icon";
+}

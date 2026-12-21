@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="night" x1="0%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#223961"/>
+      <stop offset="100%" stop-color="#0c1534"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1="12%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#baffd4"/>
+      <stop offset="100%" stop-color="#35cea7"/>
+    </linearGradient>
+    <linearGradient id="lagoon" x1="0%" y1="0%" x2="60%" y2="100%">
+      <stop offset="0%" stop-color="#61e4ff"/>
+      <stop offset="100%" stop-color="#2893ed"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="244" height="244" rx="57" fill="url(#night)"/>
+  <path fill="#5479fd" d="M33 143 128 194 223 143 223 166 128 218 33 166Z"/>
+  <path fill="#3949b3" d="M128 194 223 143 223 166 128 218Z"/>
+  <path fill="#61d5ef" d="M33 106 128 157 223 106 223 130 128 182 33 130Z"/>
+  <path fill="#1374c8" d="M128 157 223 106 223 130 128 182Z"/>
+  <path fill="url(#lagoon)" d="M33 94 128 42 223 94 128 146Z"/>
+  <path fill="url(#ridge)" d="M33 94 128 42 155 57 130 70 136 82 108 94 99 114 78 119Z"/>
+  <path fill="#e5fff9" d="M155 57 172 66 149 77 157 90 125 103 119 118 99 130 78 119 102 107 109 91 135 81 128 69Z"/>
+</svg>

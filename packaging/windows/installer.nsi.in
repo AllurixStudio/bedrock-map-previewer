@@ -1,0 +1,92 @@
+Unicode true
+RequestExecutionLevel user
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "x64.nsh"
+!include "LogicLib.nsh"
+
+!define Name "Map Previewer"
+!define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nightbreak.MapPreviewer"
+!define MUI_ICON "..\generated\map-previewer.ico"
+!define MUI_UNICON "..\generated\map-previewer.ico"
+!define MUI_ABORTWARNING
+Name "${Name}"
+OutFile "@MP_SETUP@"
+InstallDir "$EXEDIR\Map Previewer"
+VIProductVersion "@PROJECT_VERSION@.0"
+VIAddVersionKey "ProductName" "${Name}"
+VIAddVersionKey "FileDescription" "Map Previewer x64 Setup"
+VIAddVersionKey "FileVersion" "@PROJECT_VERSION@"
+VIAddVersionKey "ProductVersion" "@PROJECT_VERSION@"
+VIAddVersionKey "LegalCopyright" "Map Previewer contributors"
+
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+Var Standalone
+Function .onInit
+    ${IfNot} ${RunningX64}
+        MessageBox MB_ICONSTOP|MB_OK "Map Previewer requires 64-bit Windows." /SD IDOK
+        Abort
+    ${EndIf}
+    SetShellVarContext current
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/NOREGISTER" $1
+    ${IfNot} ${Errors}
+        StrCpy $Standalone 1
+        Return
+    ${EndIf}
+    ; Keep /D= overrides. Prefer the previous per-user install on updates.
+    ${If} $INSTDIR == "$EXEDIR\Map Previewer"
+        ReadRegStr $1 HKCU "${ARP}" "InstallLocation"
+        ${If} $1 != ""
+            StrCpy $INSTDIR $1
+        ${ElseIf} ${FileExists} "D:\*.*"
+            StrCpy $INSTDIR "D:\Apps\Map Previewer"
+        ${EndIf}
+    ${EndIf}
+FunctionEnd
+
+Section "Map Previewer"
+    SetOutPath "$INSTDIR"
+    SetOverwrite on
+    File "stage\map-previewer.exe"
+    File "stage\mp-inspect.exe"
+    SetOutPath "$INSTDIR\licenses"
+    File "stage\licenses\*.txt"
+    SetOutPath "$INSTDIR"
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+    ${If} $Standalone != 1
+        CreateShortcut "$SMPROGRAMS\Map Previewer.lnk" "$INSTDIR\map-previewer.exe"
+        WriteRegStr HKCU "${ARP}" "DisplayName" "${Name}"
+        WriteRegStr HKCU "${ARP}" "DisplayVersion" "@PROJECT_VERSION@"
+        WriteRegStr HKCU "${ARP}" "InstallLocation" "$INSTDIR"
+        WriteRegStr HKCU "${ARP}" "DisplayIcon" "$INSTDIR\map-previewer.exe,0"
+        WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+        WriteRegStr HKCU "${ARP}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
+        WriteRegDWORD HKCU "${ARP}" "NoModify" 1
+        WriteRegDWORD HKCU "${ARP}" "NoRepair" 1
+    ${EndIf}
+SectionEnd
+
+Section "Uninstall"
+    SetShellVarContext current
+    ReadRegStr $0 HKCU "${ARP}" "InstallLocation"
+    ${If} $0 == $INSTDIR
+        Delete "$SMPROGRAMS\Map Previewer.lnk"
+        DeleteRegKey HKCU "${ARP}"
+    ${EndIf}
+    !include "uninstall-files.nsh"
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR\licenses"
+    RMDir "$INSTDIR\temp"
+    RMDir "$INSTDIR"
+SectionEnd

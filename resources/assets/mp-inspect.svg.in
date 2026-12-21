@@ -1,0 +1,11 @@
+<!-- The app's map layers and gradients come from map-previewer.svg. -->
+@map_art@
+  <g stroke-linecap="round">
+    <path d="M190 189L229 228" stroke="#0c1534" stroke-width="38"/>
+    <circle cx="163" cy="162" r="61" fill="#0c1534"/>
+    <path d="M189 188L229 228" stroke="#f6fbff" stroke-width="20"/>
+    <circle cx="163" cy="162" r="43" fill="url(#lagoon)" stroke="#f6fbff" stroke-width="16"/>
+    <path d="M136 165L163 150L190 165L163 180Z" fill="#153469"/>
+    <path d="M139 153L163 140L187 153L163 166Z" fill="#bcffe1"/>
+  </g>
+</svg>

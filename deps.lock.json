@@ -1,0 +1,98 @@
+{
+  "rml": {
+    "url": "https://codeload.github.com/mikke89/RmlUi/zip/refs/tags/6.1",
+    "sha256": "4e3561190cf7e6867388d5c89e15604f4f7bd83e112316ac0832a6a2d061eace",
+    "folder": "RmlUi-6.1"
+  },
+  "ft": {
+    "url": "https://codeload.github.com/freetype/freetype/zip/refs/tags/VER-2-13-3",
+    "sha256": "a7165cb405dfce349ae64d6f59efb2567565ca8edbacbeff2a8d0e4cfa779cf5",
+    "folder": "freetype-VER-2-13-3"
+  },
+  "miniz": {
+    "url": "https://codeload.github.com/richgel999/miniz/zip/refs/tags/3.0.2",
+    "sha256": "1b4fac7144a64d8d26c4642c25bd5b237599071eaf7c12fc6eaff294af31e931",
+    "folder": "miniz-3.0.2"
+  },
+  "glm": {
+    "url": "https://codeload.github.com/g-truc/glm/zip/refs/tags/1.0.1",
+    "sha256": "09c5716296787e1f7fcb87b1cbdbf26814ec1288ed6259ccd30d5d9795809fa5",
+    "folder": "glm-1.0.1"
+  },
+  "stb": {
+    "url": "https://codeload.github.com/nothings/stb/zip/21866938dc8288aec83f31bb02e655a0d3847cd7",
+    "sha256": "29989d2654989c2212bbecfe689c36f54a77b383d02fdf647c90ea6c1ebca396",
+    "file": "stb-21866938.zip",
+    "folder": "stb-21866938dc8288aec83f31bb02e655a0d3847cd7"
+  },
+  "LICENSE.txt": {
+    "url": "https://raw.githubusercontent.com/memononen/nanosvg/239e102ec2c691f2902e20ace2ed36ee4a35cfe6/LICENSE.txt",
+    "sha256": "e82bc3dd03400aecabe12201219ba14750dbc4b36faab58663a7a6068548d372",
+    "file": "nanosvg/LICENSE.txt"
+  },
+  "nanosvg.h": {
+    "url": "https://raw.githubusercontent.com/memononen/nanosvg/239e102ec2c691f2902e20ace2ed36ee4a35cfe6/src/nanosvg.h",
+    "sha256": "e34fd5d084be106cea972d19ce5d27fd96d17ba89f8d06bdceee058420c8b2b0",
+    "file": "nanosvg/nanosvg.h"
+  },
+  "nanosvgrast.h": {
+    "url": "https://raw.githubusercontent.com/memononen/nanosvg/239e102ec2c691f2902e20ace2ed36ee4a35cfe6/src/nanosvgrast.h",
+    "sha256": "79a9c5f4db19debf9f3a648a1589e96d92854f245a5cb4f3d823f263785234d8",
+    "file": "nanosvg/nanosvgrast.h"
+  },
+  "leveldb": {
+    "url": "https://codeload.github.com/Amulet-Team/leveldb/zip/1352243bb27d287b27be94f7591218dddb3ef900",
+    "sha256": "884337d2a64cce30beff5b3ce6b5046956b59ed7ba801428a8728aaec9af16cf",
+    "folder": "leveldb-1352243bb27d287b27be94f7591218dddb3ef900"
+  },
+  "crc32c": {
+    "url": "https://codeload.github.com/google/crc32c/zip/2bbb3be42e20a0e6c0f7b39dc07dc863d9ffbc07",
+    "sha256": "f24839e363ecb703bd243cf32bc1d951636ceb35790b6a41d5c6dc7afd4d0c30",
+    "folder": "crc32c-2bbb3be42e20a0e6c0f7b39dc07dc863d9ffbc07"
+  },
+  "snappy": {
+    "url": "https://codeload.github.com/google/snappy/zip/6af9287fbdb913f0794d0148c6aa43b58e63c8e3",
+    "sha256": "a18e870b1f0b03c5c3edbfb73733dfaed7bcb8f6afa3620ce0634f0ea22196a6",
+    "folder": "snappy-6af9287fbdb913f0794d0148c6aa43b58e63c8e3"
+  },
+  "zstd": {
+    "url": "https://codeload.github.com/facebook/zstd/zip/refs/tags/v1.5.7",
+    "sha256": "7897bc5d620580d9b7cd3539c44b59d78f3657d33663fe97a145e07b4ebd69a4",
+    "folder": "zstd-1.5.7"
+  },
+  "zlib": {
+    "url": "https://codeload.github.com/madler/zlib/zip/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+    "sha256": "8be92f276c1280aa4f46a878008c7bf295b6ca8da0eb27b41e3666d894f0d32c",
+    "folder": "zlib-51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf"
+  },
+  "octicon": {
+    "url": "https://raw.githubusercontent.com/primer/octicons/v19.14.0/icons/mark-github-16.svg",
+    "sha256": "0b28b57d6003bde6ff4e6bdc3cb13a62f111400fd69869dad6c10511272ab0c5",
+    "file": "octicons/mark-github-16.svg"
+  },
+  "octicon-license": {
+    "url": "https://raw.githubusercontent.com/primer/octicons/v19.14.0/LICENSE",
+    "sha256": "b79e2aa11920752e450eb138399ae1b20bbf78b067bcdaed78516b5ce43434c7",
+    "file": "octicons/LICENSE"
+  },
+  "sdl-static": {
+    "url": "https://codeload.github.com/libsdl-org/SDL/zip/refs/tags/release-3.2.28",
+    "sha256": "a221b497324a2e6fe0543f55fde00e241f3e3f500e4a75c01d441a117911b89d",
+    "folder": "SDL-release-3.2.28"
+  },
+  "nsis": {
+    "url": "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip",
+    "sha256": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8",
+    "folder": "nsis-3.13"
+  },
+  "json": {
+    "url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp",
+    "sha256": "9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6",
+    "file": "json/include/nlohmann/json.hpp"
+  },
+  "json-license": {
+    "url": "https://raw.githubusercontent.com/nlohmann/json/v3.11.3/LICENSE.MIT",
+    "sha256": "86b998c792894ccb911a1cb7994f7a9652894e7a094c0b5e45be2f553f45cf14",
+    "file": "json/LICENSE.MIT"
+  }
+}
