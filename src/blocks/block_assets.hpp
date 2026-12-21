@@ -1,5 +1,6 @@
 #pragma once
 
+#include "blocks/image.hpp"
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -14,7 +15,7 @@ struct BlockVertex {
 };
 
 struct BlockSurface {
-    std::filesystem::path texture;
+    TextureRef texture;
     std::string renderMethod = "opaque";
     std::array<float, 4> tint{1, 1, 1, 1};
     bool firstFrame = false;
@@ -56,6 +57,7 @@ class BlockAssets {
     // Both stacks are ordered from lowest to highest priority.
     BlockAssets(const std::vector<std::filesystem::path>& resourcePacks,
                 const std::vector<std::filesystem::path>& behaviorPacks = {});
+    TextureRef textureFile(const std::string& reference) const;
     // connected: bit n answers query.is_connect(n) for netease:connection blocks, in the order down, up,
     // north, south, west, east
     BlockModel resolve(const std::string& identifier,

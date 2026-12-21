@@ -9,18 +9,19 @@ int main(int argc, char** argv) try {
 #endif
     const bool help = argc == 2 && (Path(argv[1]) == "--help" || Path(argv[1]) == "-h");
     if (argc < 2 || help || (argc > 3 && (argc - 3) % 3 != 0)) {
-        std::cout << "mp-inspect - read-only Bedrock world inspector\n"
-                     "  mp-inspect <world>                       World and chunk statistics (JSON)\n"
-                     "  mp-inspect <world> <game-data>           Also audit meshes and textures\n"
-                     "  mp-inspect <world> <game-data> X Y Z ... Block ID, states and materials\n"
-                     "World: directory, .mcworld or .zip. Game data: directory containing resource_packs.\n"
-                     "Example: mp-inspect map.mcworld D:\\game-data 781 104 1127\n";
+        std::cout
+            << "mp-inspect - read-only Bedrock world inspector\n"
+               "  mp-inspect <world>                       World and chunk statistics (JSON)\n"
+               "  mp-inspect <world> <game-data>           Also audit meshes and textures\n"
+               "  mp-inspect <world> <game-data> X Y Z ... Block ID, states and materials\n"
+               "World: directory, .mcworld or .zip. Game data: directory or --auto for the default pack.\n"
+               "Example: mp-inspect map.mcworld --auto 781 104 1127\n";
         return help ? 0 : 1;
     }
     Input in;
     in.path = argv[1];
     in.dim = INT_MIN;
-    if (argc > 2) {
+    if (argc > 2 && Path(argv[2]) != "--auto") {
         in.game = argv[2];
     }
     auto start = std::chrono::steady_clock::now();
@@ -41,15 +42,13 @@ int main(int argc, char** argv) try {
             auto id = terrain.block(x, y, z);
             auto& state = w.states[id];
             std::cout << x << " " << y << " " << z << ": " << state.name << " " << state.values.dump();
-            if (terrain.assets) {
-                auto model = terrain.resolve(state);
-                std::set<std::string> labels;
-                for (auto& t : model.triangles) {
-                    labels.insert(utf(t.surface.texture.filename()) + " " + t.surface.renderMethod);
-                }
-                for (auto& text : labels) {
-                    std::cout << " / " << text;
-                }
+            auto model = terrain.resolve(state);
+            std::set<std::string> labels;
+            for (auto& t : model.triangles) {
+                labels.insert(utf(t.surface.texture.path().filename()) + " " + t.surface.renderMethod);
+            }
+            for (auto& text : labels) {
+                std::cout << " / " << text;
             }
             std::cout << std::endl;
         }
@@ -73,31 +72,32 @@ int main(int argc, char** argv) try {
     if (argc > 2) {
         Terrain t(w);
         if (std::getenv("MP_MATERIAL_AUDIT")) {
-            std::map<Path, std::pair<int, int>> textures;
+            std::map<TextureRef, std::pair<int, int>> textures;
             std::set<std::string> shown;
             for (auto& state : w.states) {
                 auto model = t.resolve(state);
                 for (auto& triangle : model.triangles) {
                     auto& mat = triangle.surface;
-                    const auto& path = mat.texture;
-                    if (path.empty() || mat.renderMethod.starts_with("alpha") ||
+                    const auto& texture = mat.texture;
+                    if (texture.empty() || mat.renderMethod.starts_with("alpha") ||
                         mat.renderMethod == "blend" || mat.tintMask) {
                         continue;
                     }
-                    if (!textures.contains(path)) {
+                    if (!textures.contains(texture)) {
                         std::string error;
-                        auto image = decodeImage(path, error);
-                        auto& [empty, black] = textures[path];
+                        auto image = decodeImage(texture, error);
+                        auto& [empty, black] = textures[texture];
                         for (size_t i = 0; i < image.rgba.size(); i += 4) {
                             empty += image.rgba[i + 3] < 50;
                             black += image.rgba[i] + image.rgba[i + 1] + image.rgba[i + 2] < 16;
                         }
                     }
-                    auto [empty, black] = textures.at(path);
-                    if ((empty > 6 || black > 100) && shown.insert(state.name + utf(path)).second) {
+                    auto [empty, black] = textures.at(texture);
+                    if ((empty > 6 || black > 100) &&
+                        shown.insert(state.name + utf(texture.path())).second) {
                         std::cout << state.name << " " << state.values.dump() << " " << mat.renderMethod
-                                  << " " << utf(path.filename()) << " empty=" << empty << " black=" << black
-                                  << std::endl;
+                                  << " " << utf(texture.path().filename()) << " empty=" << empty
+                                  << " black=" << black << std::endl;
                     }
                 }
             }

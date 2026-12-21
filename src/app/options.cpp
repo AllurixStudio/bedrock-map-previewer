@@ -1,6 +1,4 @@
 #include "app/options.hpp"
-#include <SDL3/SDL.h>
-#include <fstream>
 
 namespace mp {
 Options parse(int argc, char** argv) {
@@ -68,15 +66,6 @@ Options parse(int argc, char** argv) {
             o.source.path = fs::absolute(pathFromUtf8(s));
         } else {
             throw std::runtime_error("Unknown option " + s);
-        }
-    }
-    const auto path = pathFromUtf8(SDL_GetBasePath()) / "game-data.txt";
-    if (o.source.game.empty() && fs::is_regular_file(path)) {
-        std::string s;
-        std::getline(std::ifstream(path), s);
-        const auto game = pathFromUtf8(s);
-        if (!game.empty() && fs::is_directory(game)) {
-            o.source.game = game;
         }
     }
     ensure(!o.bench || !o.source.path.empty(), "Benchmark requires a map");

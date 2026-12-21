@@ -1,5 +1,6 @@
 add_library(mp_assets STATIC
     blocks/image.cpp
+    blocks/embedded_pack.cpp
     blocks/block_assets.cpp
     blocks/block_geometry.cpp
     blocks/block_shapes.cpp
@@ -8,6 +9,7 @@ add_library(mp_assets STATIC
     blocks/entity_models.cpp
     blocks/signs.cpp
 )
+include("${PROJECT_SOURCE_DIR}/cmake/Vanilla.cmake")
 target_include_directories(mp_assets PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(mp_assets SYSTEM PUBLIC "${stb_dir}")
 target_link_libraries(mp_assets PUBLIC nlohmann_json::nlohmann_json)
@@ -15,6 +17,7 @@ target_link_libraries(mp_assets PUBLIC nlohmann_json::nlohmann_json)
 add_library(mp_world STATIC
     storage/nbt.cpp
     storage/snapshot.cpp
+    storage/game_data.cpp
     storage/temporary.cpp
     storage/world.cpp
     storage/block_entities.cpp

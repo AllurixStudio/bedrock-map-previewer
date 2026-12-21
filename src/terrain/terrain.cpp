@@ -6,10 +6,8 @@
 
 namespace mp {
 Terrain::Terrain(World& world)
-    : w(world) {
-    if (!w.snapshot.rp.empty()) {
-        assets = std::make_unique<blocks::BlockAssets>(w.snapshot.rp, w.snapshot.bp);
-    }
+    : w(world)
+    , assets(world.snapshot.rp, world.snapshot.bp) {
     for (auto& [p, r] : w.active().records) {
         pages[pageOf(p)].push_back(p);
     }
@@ -64,7 +62,7 @@ glm::vec4 Terrain::image(const blocks::BlockSurface& mat) {
             auto decoded = decodeImage(mat.texture, error);
             if (!error.empty() || decoded.width < 16 || decoded.width != decoded.height ||
                 decoded.width % 16 != 0 || decoded.width > 1024) {
-                warn(utf(mat.texture) + ": Invalid bitmap font page " + error);
+                warn(utf(mat.texture.path()) + ": Invalid bitmap font page " + error);
                 return image({});
             }
             page = fontPages.emplace(mat.texture, std::move(decoded)).first;
@@ -81,7 +79,7 @@ glm::vec4 Terrain::image(const blocks::BlockSurface& mat) {
         std::string error;
         im = decodeImage(mat.texture, error);
         if (!error.empty()) {
-            warn(utf(mat.texture) + ": " + error);
+            warn(utf(mat.texture.path()) + ": " + error);
         }
     }
     if (!im.width) {
@@ -124,11 +122,8 @@ static Vec colour(const std::string& s) {
 
 blocks::BlockModel
 Terrain::resolve(const State& state, uint8_t mask, blocks::StairCorner corner, uint8_t linked) const {
-    if (!assets) {
-        return {};
-    }
-    auto model = assets->resolve(state.name, state.values, mask, corner, linked, state.entity);
-    buildSpecialBlock(state, w.snapshot.rp, model);
+    auto model = assets.resolve(state.name, state.values, mask, corner, linked, state.entity);
+    buildSpecialBlock(state, assets, model);
     return model;
 }
 
@@ -137,20 +132,17 @@ Model Terrain::prototype(StateId id, uint8_t mask, blocks::StairCorner corner, u
     auto& name = state.name;
     Model m;
     m.ice = name == "minecraft:ice" || name == "minecraft:frosted_ice";
-    blocks::BlockModel b;
-    if (assets) {
-        b = resolve(state, mask, corner, linked);
-        for (auto& note : b.diagnostics) {
-            warn(name + ": " + note);
-        }
-        for (auto& note : b.approximations) {
-            warn(name + ": " + note);
-        }
-        if (b.invisible && b.diagnostics.empty()) {
-            return m;
-        }
+    auto b = resolve(state, mask, corner, linked);
+    for (auto& note : b.diagnostics) {
+        warn(name + ": " + note);
     }
-    if (!assets || b.triangles.empty()) {
+    for (auto& note : b.approximations) {
+        warn(name + ": " + note);
+    }
+    if (b.invisible && b.diagnostics.empty()) {
+        return m;
+    }
+    if (b.triangles.empty()) {
         if (name == "minecraft:structure_void" || name == "minecraft:air" ||
             name == "minecraft:light_block") {
             return m;

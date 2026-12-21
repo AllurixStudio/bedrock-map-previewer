@@ -14,6 +14,8 @@ foreach ($line in Get-Content -LiteralPath "$prefix-SHA256SUMS.txt") {
         throw 'Package checksum mismatch.'
     }
 }
+& python -B (Join-Path $PSScriptRoot 'verify_resource_pack.py') "$prefix-portable.zip"
+if ($LASTEXITCODE -ne 0) { throw 'Embedded resources failed verification.' }
 $testRoot = Join-Path $project ('build/package-test/' + [guid]::NewGuid().ToString('N'))
 $install = Join-Path $testRoot '中文 安装目录'
 $previousTemp = $env:TEMP
@@ -40,6 +42,7 @@ try {
             throw "Different payload for $relative"
         }
     }
+    if (Test-Path -LiteralPath (Join-Path $install 'resource_pack')) { throw 'Unexpected external textures' }
     $inspect = Join-Path $install 'mp-inspect.exe'
     & $inspect --help | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Inspector failed' }
@@ -47,6 +50,8 @@ try {
         $inputFile = (Resolve-Path -LiteralPath $World).ProviderPath
         $info = & $inspect $inputFile | ConvertFrom-Json
         if ($LASTEXITCODE -ne 0 -or !$info.dimensions) { throw 'Failed to read the test map' }
+        $materials = & $inspect $inputFile --auto | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or $materials.textures -lt 2) { throw 'Bundled texture lookup failed' }
         $image = Join-Path $testRoot 'render.png'
         $viewer = Join-Path $install 'map-previewer.exe'
         $render = Start-Process -FilePath $viewer -ArgumentList @('"' + $inputFile + '" --capture "' + $image + '" --projection spatial --clean') -WindowStyle Hidden -Wait -PassThru
@@ -58,7 +63,8 @@ try {
     $history = Join-Path $install 'recent-maps.json'
     if (Test-Path -LiteralPath $history) { throw 'Headless mode unexpectedly wrote history' }
     Set-Content -LiteralPath $history -Value '[]' -NoNewline
-    $userFile = Join-Path $install 'personal.txt'
+    $userFile = Join-Path $install 'resource_pack/vanilla/textures/blocks/personal.txt'
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $userFile)) | Out-Null
     Set-Content -LiteralPath $userFile -Value 'untouched' -NoNewline
     Invoke-IsolatedSetup
     $uninstaller = Join-Path $install 'Uninstall.exe'

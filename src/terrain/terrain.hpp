@@ -66,11 +66,11 @@ struct Model {
 
 struct Terrain {
     World& w;
-    std::unique_ptr<blocks::BlockAssets> assets;
+    blocks::BlockAssets assets;
     uint32_t last = 0;
     int px = 0, py = 0, rowH = 0;
-    std::map<std::tuple<Path, bool, int>, glm::vec4> atlas;
-    std::map<Path, Image> fontPages;
+    std::map<std::tuple<TextureRef, bool, int>, glm::vec4> atlas;
+    std::map<TextureRef, Image> fontPages;
     std::vector<Model> models;
     std::map<std::tuple<StateId, uint8_t, blocks::StairCorner, uint8_t>, Model> variants;
     std::vector<TileShape> uploads;

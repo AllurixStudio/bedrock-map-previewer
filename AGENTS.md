@@ -50,4 +50,4 @@ Windows 使用 PowerShell 7、MSVC x64 与 [CMake Presets](CMakePresets.json)。
 | 方块或渲染 | 同地图、机位、材质与分辨率验证遮挡、透明边缘和相邻面。优化对比固定设备、采样和构建配置，分别报告近景与全图的首批延迟、帧时间中位数、P95 和显存用量。禁止用降画质、跳过区块或增加预算换取指标。 |
 | 发布 | `./scripts/compile.ps1 -Target package` 或 `cmake --workflow --preset windows-package`；从安装清单生成干净包，检查载荷和 SHA-256。涉及安装器时运行 [安装与卸载测试](tests/windows-package.ps1)。 |
 
-产物仅放 `dist/portable-x64/` 与 `dist/packages/`，构建日志放 `build/logs/`。不要打包个人配置、游戏资源、历史、缓存或存档。不要替用户关闭窗口或覆盖运行时数据。交付说明应列出实际测试的平台、可用产物和仍需人工确认的差异；有预设不代表已在该平台通过验证。
+产物仅放 `dist/portable-x64/` 与 `dist/packages/`，构建日志放 `build/logs/`。三端只使用 Git 跟踪的 `resources/resource_pack.zip`。校验 SHA-256 后由 `scripts/embed_pack.py` 生成只读索引和原始字节，分别链接到两个程序。运行时按需解码，禁止自动解压、依赖外置基础材质或读取机器私有配置。保留显式指定的资源目录和存档资源包覆盖机制。归档须通过 `tests/verify_resource_pack.py` 验证两个程序各自包含一次完整载荷，失败不得发布。资源更新需同时提交 ZIP 和 `cmake/Vanilla.cmake` 中的摘要；不要收集客户端目录、个人配置、历史、缓存或存档。不要替用户关闭窗口或覆盖运行时数据。交付说明应列出实际测试的平台、可用产物和仍需人工确认的差异；有预设不代表已在该平台通过验证。

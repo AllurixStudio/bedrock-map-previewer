@@ -1,4 +1,5 @@
 #include "entities.hpp"
+#include "storage/game_data.hpp"
 #include "terrain/special_blocks.hpp"
 #include "app/app.hpp"
 #include "platform/platform.hpp"
@@ -39,6 +40,41 @@ void writeColumn(const Path& world, bool create, bool remove) {
         auto status = remove ? db->Delete({}, key) : db->Put({}, key, solidStone());
         ensure(status.ok(), status.ToString());
     }
+}
+
+int checkGameData() {
+    Temporary tmp;
+    blocks::BlockAssets base({});
+    const auto stone = base.resolve("minecraft:stone", Json::object());
+    ensure(!stone.triangles.empty(), "Embedded block table did not resolve stone");
+    const auto& original = stone.triangles.front().surface.texture;
+    ensure(original.embedded && original.file.empty() && original.path().filename() == "stone.png",
+           "Stone did not resolve from the executable");
+    for (const auto* key : {"textures/blocks/stone", "textures/blocks/grass_side.tga",
+                            "textures/blocks/bamboo_stem", "font/default8", "font/glyph_4E"}) {
+        const auto texture = base.textureFile(key);
+        std::string error;
+        const auto pixels = decodeImage(texture, error);
+        ensure(texture.embedded && error.empty() && !pixels.rgba.empty(),
+               std::string("Missing embedded image: ") + key + " " + error);
+    }
+    const Path game = tmp.root / pathFromUtf8("游戏 数据");
+    fixture::makePack(game);
+    const auto selected = findGameData(game);
+    const auto pack = selected.resources / "vanilla";
+    ensure(selected.resources == game / "resource_packs" &&
+               findGameData(pack).resources == selected.resources,
+           "Explicit game data and pack roots should both work");
+    blocks::BlockAssets custom({pack});
+    const auto replaced = custom.resolve("minecraft:stone", Json::object());
+    ensure(!replaced.triangles.empty() && fs::equivalent(replaced.triangles.front().surface.texture.file,
+                                                         pack / "textures/blocks/test.png"),
+           "Explicit pack did not override embedded stone");
+    ensure(custom.textureFile("textures/blocks/bamboo_stem").embedded &&
+               base.resolve("minecraft:stone", Json::object()).triangles.front().surface.texture ==
+                   original,
+           "Partial pack hid the embedded fallback or modified shared assets");
+    return 0;
 }
 
 void waitForRead(App& app) {
@@ -119,13 +155,14 @@ void checkDripleaf() {
     for (auto texture : {"top", "side", "stem_top", "stem_bottom"}) {
         std::ofstream(folder / (std::string("small_dripleaf_") + texture + ".png"));
     }
+    blocks::BlockAssets assets({tmp.root});
     for (int upper : {0, 1}) {
         State plant{"minecraft:small_dripleaf_block",
                     {{"upper_block_bit", upper}, {"minecraft:cardinal_direction", "east"}}};
         blocks::BlockModel model;
         model.triangles.resize(12);
         model.occludes = true;
-        ensure(buildSpecialBlock(plant, {tmp.root}, model), "Missing dripleaf model");
+        ensure(buildSpecialBlock(plant, assets, model), "Missing dripleaf model");
         ensure(!model.occludes && model.triangles.size() == (upper ? 14 : 4),
                "Dripleaf became an opaque cube");
         for (auto& face : model.triangles) {
@@ -417,6 +454,8 @@ int checkIce(App& app) {
     input.path = tmp.root / "world";
     createMap(input.path, 0, 0);
     addIceSheet(input.path);
+    input.packs.push_back(tmp.root / "flat");
+    fixture::makeFlatIcePack(input.packs.front());
     app.load(input);
     waitForRead(app);
     ensure(app.ready && !app.failed, "Failed to load ice fixture: " + app.toast);
@@ -602,6 +641,9 @@ int reopen(App& app) {
 } // namespace
 
 int main(int argc, char** argv) try {
+    if (argc == 2 && std::string_view(argv[1]) == "--pack") {
+        return checkGameData();
+    }
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         return 2;
     }

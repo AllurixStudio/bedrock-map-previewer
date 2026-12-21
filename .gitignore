@@ -21,3 +21,5 @@ __pycache__/
 *.lnk
 *.mcworld
 .DS_Store
+# Only the versioned ZIP is a build input, never an unpacked working copy.
+/resources/resource_pack/vanilla/

@@ -10,9 +10,15 @@ namespace fixture {
 using namespace mp;
 
 namespace {
-void texture(const Path& path, int size, bool letters = false) {
+void texture(const Path& path,
+             int size,
+             bool letters = false,
+             std::array<uint8_t, 4> color = {255, 255, 255, 255}) {
     fs::create_directories(path.parent_path());
-    std::vector<uint8_t> pixels(size * size * 4, 255);
+    std::vector<uint8_t> pixels(size * size * 4);
+    for (size_t i = 0; i < pixels.size(); i += 4) {
+        std::copy(color.begin(), color.end(), pixels.begin() + i);
+    }
     if (letters) {
         for (int y = 0; y < size; ++y) {
             for (int x = 0; x < size; ++x) {
@@ -36,6 +42,14 @@ void stringTag(std::string& data, const std::string& value) {
     data += value;
 }
 } // namespace
+
+void makeFlatIcePack(const Path& pack) {
+    // The seam test measures colour discontinuities, not the noise in vanilla ice.
+    texture(pack / "textures/blocks/flat_ice.png", 16, false, {157, 201, 237, 190});
+    texture(pack / "textures/blocks/flat_water.png", 16);
+    std::ofstream(pack / "blocks.json")
+        << R"({"ice":{"textures":"textures/blocks/flat_ice"},"water":{"textures":"textures/blocks/flat_water"}})";
+}
 
 void makePack(const Path& game) {
     auto pack = game / "resource_packs/vanilla";
@@ -133,7 +147,8 @@ void checkModels(const Path& game) {
         for (const auto& triangle : ice.triangles) {
             ensure(triangle.surface.renderMethod == (solid ? "opaque" : "blend"), "Incorrect ice layer");
             if (name == "frosted_ice") {
-                ensure(triangle.surface.texture.filename() == "cracked.png", "Frost age was ignored");
+                ensure(triangle.surface.texture.path().filename() == "cracked.png",
+                       "Frost age was ignored");
             }
         }
     }
@@ -144,22 +159,36 @@ void checkModels(const Path& game) {
                "Basalt was not treated as a solid cube");
         for (const auto& triangle : basalt.triangles) {
             const auto expected = triangle.boundary / 2 == axis ? "cap.png" : "test.png";
-            ensure(triangle.boundary >= 0 && triangle.surface.texture.filename() == expected,
+            ensure(triangle.boundary >= 0 && triangle.surface.texture.path().filename() == expected,
                    "Basalt end cap does not follow pillar_axis");
         }
     }
     ensure(!model("unknown_test_block", nullptr).codes.empty(), "Unknown block warning lost");
-    ensure(!model("standing_sign", {{"FrontText", {{"Text", "测"}}}}).codes.empty(),
+    const auto sign = model("standing_sign", {{"FrontText", {{"Text", "测"}}}});
+    ensure(sign.codes.empty() && std::any_of(sign.triangles.begin(), sign.triangles.end(),
+                                             [](const auto& tri) {
+                                                 const auto& face = tri.surface;
+                                                 return face.glyph == 0x4b && face.texture.embedded &&
+                                                        face.texture.path().filename() == "glyph_6D.png";
+                                             }),
+           "A partial font pack did not fall back to the embedded Chinese glyph");
+    const auto unsupported = model("standing_sign", {{"FrontText", {{"Text", "\U0001F30D"}}}});
+    ensure(std::find(unsupported.codes.begin(), unsupported.codes.end(), "MISSING_GLYPH") !=
+               unsupported.codes.end(),
            "Missing font warning lost");
     auto banner = model("wall_banner",
                         {{"Base", 15}, {"Patterns", Json::array({{{"Pattern", "cr"}, {"Color", 1}}})}});
-    ensure(banner.codes.size() == 1 &&
-               banner.diagnostics.front().find("planks_spruce") != std::string::npos,
-           "Missing support texture not reported");
+    ensure(banner.codes.empty() && std::any_of(banner.triangles.begin(), banner.triangles.end(),
+                                               [](const auto& tri) {
+                                                   const auto& texture = tri.surface.texture;
+                                                   return texture.embedded &&
+                                                          texture.path().filename() == "planks_spruce.png";
+                                               }),
+           "Banner failed to use the embedded support texture");
     ensure(std::any_of(banner.triangles.begin(), banner.triangles.end(),
                        [](const auto& tri) {
                            const auto& face = tri.surface;
-                           return face.texture.filename() == "banner_cross.png" &&
+                           return face.texture.path().filename() == "banner_cross.png" &&
                                   face.renderMethod == "alpha_test" && face.tint[0] > face.tint[1];
                        }),
            "Banner cross missing or wrong dye");

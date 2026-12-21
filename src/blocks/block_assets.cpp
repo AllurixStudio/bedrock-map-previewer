@@ -426,27 +426,14 @@ bool matches(const Json& expression, const Json& states, std::uint8_t connected)
 }
 } // namespace detail
 
-struct BlockAssets::Data {
-    std::vector<fs::path> roots;
-    std::map<std::string, Json> blocks, terrain, behavior;
+namespace {
+struct PackTables {
+    std::map<std::string, Json> blocks, terrain;
     std::set<std::string> animated;
-    mutable std::map<std::string, fs::path> textureFiles;
-    mutable std::map<fs::path, std::array<float, 4>> colormapColors;
-    mutable std::map<fs::path, std::map<std::string, Json>> geometryCatalog;
-    mutable std::map<fs::path, std::string> malformedModels;
 
-    void readPack(const fs::path& dir) {
-        if (!fs::is_directory(dir)) {
-            throw std::runtime_error("Resource pack folder not found: " + utf8(dir));
-        }
-        auto rp = fs::canonical(dir);
-        roots.push_back(rp);
-        const auto table = child(rp, "blocks.json");
-        const auto atlas = child(rp, "textures/terrain_texture.json");
-        const auto flipbooks = child(rp, "textures/flipbook_textures.json");
-        if (fs::is_regular_file(table)) {
-            auto doc = loadJson(table);
-            for (auto& [id, b] : doc.items()) {
+    void merge(Json table, Json atlas, const Json& flipbooks) {
+        if (!table.is_null()) {
+            for (auto& [id, b] : table.items()) {
                 if (id == "format_version") {
                     continue;
                 }
@@ -461,22 +448,68 @@ struct BlockAssets::Data {
                 blocks[key] = std::move(b);
             }
         }
-        if (fs::is_regular_file(atlas)) {
-            auto doc = loadJson(atlas);
-            for (auto& [id, b] : doc.at("texture_data").items()) {
-                terrain[id] = std::move(b);
+        if (!atlas.is_null()) {
+            for (auto& [id, texture] : atlas.at("texture_data").items()) {
+                terrain[id] = std::move(texture);
             }
         }
-        if (fs::is_regular_file(flipbooks)) {
-            auto doc = loadJson(flipbooks);
-            if (doc.is_array()) {
-                for (const auto& e : doc) {
-                    if (e.contains("flipbook_texture")) {
-                        animated.insert(e.at("flipbook_texture").get<std::string>());
-                    }
+        if (flipbooks.is_array()) {
+            for (const auto& entry : flipbooks) {
+                if (entry.contains("flipbook_texture")) {
+                    animated.insert(entry.at("flipbook_texture").get<std::string>());
                 }
             }
         }
+    }
+};
+
+Json embeddedJson(std::string_view name) {
+    const auto* entry = embeddedFile(name);
+    if (!entry) {
+        throw std::runtime_error("Missing embedded resource: " + std::string(name));
+    }
+    return Json::parse(entry->bytes.begin(), entry->bytes.end());
+}
+
+const PackTables& baseTables() {
+    static const auto tables = [] {
+        PackTables result;
+        result.merge(embeddedJson("blocks.json"), embeddedJson("textures/terrain_texture.json"),
+                     embeddedJson("textures/flipbook_textures.json"));
+        return result;
+    }();
+    return tables;
+}
+} // namespace
+
+struct BlockAssets::Data {
+    std::vector<fs::path> roots;
+    std::unique_ptr<PackTables> overrides;
+    std::map<std::string, Json> behavior;
+    mutable std::map<std::string, TextureRef> textureFiles;
+    mutable std::map<TextureRef, std::array<float, 4>> colormapColors;
+    mutable std::map<fs::path, std::map<std::string, Json>> geometryCatalog;
+    mutable std::map<fs::path, std::string> malformedModels;
+
+    const PackTables& tables() const {
+        return overrides ? *overrides : baseTables();
+    }
+
+    void readPack(const fs::path& dir) {
+        if (!fs::is_directory(dir)) {
+            throw std::runtime_error("Resource pack folder not found: " + utf8(dir));
+        }
+        auto rp = fs::canonical(dir);
+        roots.push_back(rp);
+        auto optionalJson = [&](const char* name) {
+            const auto file = child(rp, name);
+            return fs::is_regular_file(file) ? loadJson(file) : Json{};
+        };
+        if (!overrides) {
+            overrides = std::make_unique<PackTables>(baseTables());
+        }
+        overrides->merge(optionalJson("blocks.json"), optionalJson("textures/terrain_texture.json"),
+                         optionalJson("textures/flipbook_textures.json"));
     }
 
     void readBehavior(const fs::path& dir) {
@@ -534,24 +567,30 @@ struct BlockAssets::Data {
         throw std::runtime_error("Missing block geometry " + name + details);
     }
 
-    fs::path textureFile(const std::string& ref) const {
+    TextureRef textureFile(const std::string& ref) const {
         if (auto hit = textureFiles.find(ref); hit != textureFiles.end()) {
             return hit->second;
         }
         for (auto root = roots.rbegin(); root != roots.rend(); ++root) {
             auto file = child(*root, ref);
             if (file.has_extension() && fs::is_regular_file(file)) {
-                return textureFiles[ref] = file;
+                return textureFiles[ref] = {file};
             }
             for (auto ext : {".png", ".tga", ".jpg", ".jpeg", ".bmp"}) {
                 auto candidate = child(*root, ref + ext);
                 if (fs::is_regular_file(candidate)) {
-                    return textureFiles[ref] = candidate;
+                    return textureFiles[ref] = {candidate};
                 }
             }
         }
-        textureFiles[ref] = fs::path{};
-        return {};
+        auto* entry = embeddedFile(ref);
+        if (!entry) {
+            entry = embeddedFile(ref + ".png");
+        }
+        if (!entry) {
+            entry = embeddedFile(ref + ".tga");
+        }
+        return textureFiles[ref] = {{}, entry};
     }
 
     std::array<float, 4> biomeColor(const std::string& key, const char* fallback) const {
@@ -585,6 +624,7 @@ struct BlockAssets::Data {
                          BlockModel& model) const {
         BlockSurface out;
         out.renderMethod = renderMethod(method);
+        const auto& terrain = tables().terrain;
         auto it = terrain.find(ref);
         if (it == terrain.end() && ref.starts_with("minecraft:")) {
             it = terrain.find(ref.substr(10));
@@ -630,7 +670,7 @@ struct BlockAssets::Data {
         if (out.texture.empty()) {
             note(model, "Missing texture file: " + path, "MISSING_TEXTURE");
         }
-        out.firstFrame = animated.contains(path);
+        out.firstFrame = tables().animated.contains(path);
         if ((name == "grass" && (face == 3 || out.tintMask)) || name == "short_grass" || name == "fern" ||
             name == "tall_grass" || name == "large_fern") {
             out.tint = biomeColor("textures/colormap/grass", "#92BC59");
@@ -662,6 +702,10 @@ BlockAssets::BlockAssets(const std::vector<fs::path>& rp, const std::vector<fs::
     }
 }
 
+TextureRef BlockAssets::textureFile(const std::string& reference) const {
+    return data_->textureFile(reference);
+}
+
 BlockModel BlockAssets::resolve(const std::string& identifier,
                                 const Json& states,
                                 std::uint8_t neighbours,
@@ -680,15 +724,16 @@ BlockModel BlockAssets::resolve(const std::string& identifier,
     }
     try {
         auto key = vanilla ? "minecraft:" + name : id;
-        auto found = data_->blocks.find(key);
-        if (found == data_->blocks.end()) {
-            found = data_->blocks.find(id);
+        const auto& blocks = data_->tables().blocks;
+        auto found = blocks.find(key);
+        if (found == blocks.end()) {
+            found = blocks.find(id);
         }
         auto b = data_->behavior.find(id);
         auto file = [&](const std::string& key) {
             return data_->textureFile(key);
         };
-        if (found == data_->blocks.end() && b == data_->behavior.end()) {
+        if (found == blocks.end() && b == data_->behavior.end()) {
             // Some vanilla entity skins have no terrain entry at all.
             if (vanilla && entityShape(model, name, states, entity, file, *this)) {
                 applyTransform(model, {});
@@ -697,7 +742,7 @@ BlockModel BlockAssets::resolve(const std::string& identifier,
             throw std::runtime_error(unregistered + id);
         }
         const Json empty = Json::object();
-        const auto& block = found == data_->blocks.end() ? empty : found->second;
+        const auto& block = found == blocks.end() ? empty : found->second;
         Json components = empty, effective = states;
         if (b != data_->behavior.end()) {
             auto declared = b->second.at("description").value("states", empty);

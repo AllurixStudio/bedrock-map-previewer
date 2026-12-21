@@ -9,7 +9,7 @@ namespace {
 using namespace mp;
 
 struct Audit {
-    std::map<Path, Image> textures;
+    std::map<TextureRef, Image> textures;
     std::map<std::string, std::set<std::string>> problems;
     std::map<std::string, int> groups;
     std::set<std::string> names;
@@ -127,7 +127,7 @@ int main(int argc, char** argv) try {
             state.values[key] = val.at("value");
         }
         auto model = assets.resolve(state.name, state.values);
-        bool special = buildSpecialBlock(state, rp, model);
+        bool special = buildSpecialBlock(state, assets, model);
         audit.record(state, model, special);
     }
     Json report = {{"states", states.size()},

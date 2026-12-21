@@ -32,7 +32,7 @@ jobs:
         run: ./scripts/compile.ps1 -Target package
         env:
           GALLIUM_DRIVER: llvmpipe
-      - name: Check version, installation and uninstallation
+      - name: Check version, embedded resources, installation and uninstallation
         shell: pwsh
         run: |
           $setup = @(Get-ChildItem -LiteralPath dist/packages -Filter '*-setup.exe')
@@ -92,10 +92,14 @@ jobs:
       - name: Test with native OpenGL
         if: runner.os == 'macOS'
         run: ctest --preset macos-release
-      - name: Archive executables and licenses
+      - name: Package and verify embedded resources
+        env:
+          COPYFILE_DISABLE: '1'
         run: |
           cmake --install build/${{ matrix.preset }}
-          tar -czf MapPreviewer-${{ matrix.archive }}.tar.gz -C dist/${{ matrix.preset }} map-previewer mp-inspect licenses
+          archive=MapPreviewer-${{ matrix.archive }}.tar.gz
+          tar -czf "$archive" -C dist/${{ matrix.preset }} map-previewer mp-inspect licenses
+          python3 -B tests/verify_resource_pack.py "$archive"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.archive }}

@@ -25,20 +25,19 @@ Map Previewer 是一个只读的 Minecraft 基岩版地图预览器。它直接�
 
 1. **Windows x64**：运行 `-setup.exe` 安装到可写目录，或完整解压 `-portable.zip`。从源码构建时，两种发行件都在 `dist/packages/`。
 2. 双击 `map-previewer.exe`，将地图拖到窗口。选择目录时，通常选同时包含 `level.dat` 和 `db/` 的那一层。包里有多个世界时，从列表选择。
-3. 按 **F** 看全图。要显示游戏贴图，在右上角更多菜单中选择包含 `resource_packs/` 的游戏数据目录。未配置时可以用简化颜色预览。
+3. 按 **F** 看全图。从 `v1.0.1` 起，预览器和检查器各自内嵌完整的基础材质，无需另装游戏或携带 `resource_pack/` 文件夹。需要换贴图时，在右上角「更多 → 选择游戏资源目录」指定自己的游戏数据。
 
-以下示例使用 **PowerShell 7**。在两个 EXE 所在目录执行，先把路径替换为你的存档和游戏数据目录。路径可以包含中文和空格。
+以下示例使用 **PowerShell 7**。在两个 EXE 所在目录执行，先把 `$map` 换成你的存档路径。路径可以包含中文和空格。
 
 ```powershell
 $map = 'D:\Maps\示例世界.mcworld'
-$game = 'D:\Minecraft\data'
 $viewer = (Resolve-Path .\map-previewer.exe).Path
 ```
 
 ## 窗口模式
 
 ```powershell
-& $viewer $map --game-data $game
+& $viewer $map
 ```
 
 首次打开主世界，镜头位于出生点的 X/Z、Y=128；没有有效出生点时取地图中心的 X/Z。正常退出或切换存档后，启动页会列出最近打开的地图，重新进入时恢复位置和朝向。想直接查看某个地点，可以在启动命令后加 `--at 120 72 60 --span 80 --yaw 30 --pitch 35`。
@@ -72,7 +71,7 @@ $viewer = (Resolve-Path .\map-previewer.exe).Path
 ```powershell
 $out = Join-Path $PWD ('captures-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $out | Out-Null
-& $viewer $map --game-data $game --top --clean --width 1920 --height 1080 `
+& $viewer $map --top --clean --width 1920 --height 1080 `
     --capture "$out\overview.png" | Out-Host
 ```
 
@@ -81,11 +80,11 @@ New-Item -ItemType Directory -Path $out | Out-Null
 ```powershell
 $view = @('--projection', 'spatial', '--at', 120, 72, 60, '--span', 80,
           '--yaw', 30, '--pitch', 35, '--width', 1600, '--height', 900, '--clean')
-& $viewer $map --game-data $game @view --capture "$out\before.png" | Out-Host
+& $viewer $map @view --capture "$out\before.png" | Out-Host
 if ($LASTEXITCODE -ne 0) { throw '截图失败' }
 
 # 修改并保存地图后，沿用同一组参数，换一个文件名。
-& $viewer $map --game-data $game @view --capture "$out\after.png" | Out-Host
+& $viewer $map @view --capture "$out\after.png" | Out-Host
 ```
 
 **`--at` 是画面瞄准点，`--span` 是该点所在平面上的画面垂直跨度，单位为格。** 例如 `--span 80` 配合 16:9 画幅，对应约 142 × 80 格的取景。它们控制镜头，仍会读取所选世界和维度，不能用来限制只加载某几个区块。
@@ -113,15 +112,15 @@ $info = .\mp-inspect.exe $map | ConvertFrom-Json
 $info.dimensions | Format-Table id, columns, subchunks, bounds
 
 # 增加材质和网格统计；提供三个整数时，改为打印该位置的方块和贴图。
-.\mp-inspect.exe $map $game
-.\mp-inspect.exe $map $game 120 72 60
+.\mp-inspect.exe $map --auto
+.\mp-inspect.exe $map --auto 120 72 60
 ```
 
-`bounds` 顺序是 `[最小 X, 最小 Y, 最小 Z, 最大 X, 最大 Y, 最大 Z]`，表示已存储区块的范围，包含边界。坐标查询可以连续传入多组 `X Y Z`。
+`--auto` 与预览窗口共用资源查找规则，也可以将它替换成游戏数据目录。`bounds` 顺序是 `[最小 X, 最小 Y, 最小 Z, 最大 X, 最大 Y, 最大 Z]`，表示已存储区块的范围，包含边界。坐标查询可以连续传入多组 `X Y Z`。
 
 ## 从源码构建
 
-Windows x64 需要 MSVC 的 C++ 桌面开发工具、Windows SDK、CMake 3.25+、Ninja、Python 3.10+ 和 PowerShell 7。独立检出当前仓库即可，构建时无需游戏存档、游戏资源或其他项目源码。
+Windows x64 需要 MSVC 的 C++ 桌面开发工具、Windows SDK、CMake 3.25+、Ninja、Python 3.10+ 和 PowerShell 7。独立检出当前仓库即可，构建时无需游戏存档、已安装的游戏或其他项目源码。
 
 ```powershell
 # 在仓库根目录执行。首次准备依赖需要联网，已有完整缓存时可加 --offline。
@@ -129,13 +128,17 @@ python -B scripts/bootstrap.py --packaging
 .\scripts\compile.ps1 -Target package
 ```
 
+**内嵌材质**：Git 已收录 [`resources/resource_pack.zip`](resources/resource_pack.zip)。[CMake](cmake/Vanilla.cmake) 在配置时校验 SHA-256，构建时由[生成脚本](scripts/embed_pack.py)读取 ZIP，按路径生成只读索引和连续的文件数据，分别链接进两个程序。运行时直接从内存查找并按需解码图片，不解压到磁盘。ZIP 缺失、摘要不符或索引不完整都会中止构建。
+
+更新基础材质时，把 `blocks.json`、`manifest.json`、`textures/` 和 `font/` 直接放在 ZIP 根目录，避免额外嵌套 `vanilla/`。核对内容后同步更新 `cmake/Vanilla.cmake` 的 SHA-256，将 ZIP 与校验值一起提交。
+
 `package` 使用 C++20、MSVC x64 和静态运行库 `/MT`，依次执行 Release 编译、CTest、安装和打包。开发时用 `-Target build`、`-Target test` 或 `-Target check-format`。有现成的 x64 开发者环境也可以直接运行 `cmake --workflow --preset windows-package`。
 
 **其他构建环境**：Windows 可使用 VS 2026（v145）或 VS 2022（v143）。独立工具链的根目录应包含 `VC/` 和 `Common7/`，可将绝对路径写入本机 `.deps/msvc-tools.txt`。构建脚本依次使用 `MP_MSVC_TOOLS`、已激活的 x64 开发者环境、本机路径配置、缓存或 Visual Studio 自动发现。切换工具链时先清理对应的 `build/<预设名>/`。Linux 和 macOS 请安装 C++20 编译器、CMake、Ninja、Python 3 及 SDL 和 OpenGL 所需的平台开发库，再运行 `python3 -B scripts/bootstrap.py` 和 `python3 -B scripts/build.py --test --install`。脚本按平台选择 `linux-release` 或 `macos-release` 预设。
 
 | 目录 | 内容 |
 | --- | --- |
-| `dist/portable-x64/` | 可直接启动的两个程序及许可证 |
+| `dist/portable-x64/` | 两个内嵌材质的程序和许可证 |
 | `dist/packages/` | 安装程序、便携 ZIP 和 SHA-256 校验文件 |
 | `src/blocks/`、`src/storage/`、`src/terrain/` | 方块与材质解析、存档和 NBT 读取、地形网格 |
 | `src/streaming/`、`src/render/`、`src/view/` | 分批加载、GPU 渲染、相机 |
@@ -145,13 +148,15 @@ python -B scripts/bootstrap.py --packaging
 
 ### 自动构建与发布
 
-[GitHub Actions](https://github.com/AllurixStudio/bedrock-map-previewer/actions/workflows/build.yml) 在 `main` 推送、PR、手动运行和正式版本标签推送时构建 Windows x64、Linux x64 和 macOS arm64。三端从 `deps.lock.json` 校验依赖，运行同一套隐藏窗口和检查器测试。Windows 另外验证安装、重装与卸载。测试驱动只在构建目录中使用。
+[GitHub Actions](https://github.com/AllurixStudio/bedrock-map-previewer/actions/workflows/build.yml) 在 `main` 推送、PR、手动运行和正式版本标签推送时构建 Windows x64、Linux x64 和 macOS arm64。三端从 `deps.lock.json` 校验依赖，运行同一套隐藏窗口和检查器测试。上传前，三端都用[归档检查器](tests/verify_resource_pack.py)分别校验两个可执行文件中的内嵌数据是否与源码 ZIP 的全部文件逐字节一致，并拒绝额外的外置材质。Windows 另外核对安装目录与便携包是否一致，并验证重装与卸载。测试驱动只在构建目录中使用。
 
-普通构建的产物在对应运行的 **Artifacts** 下。推送与 `CMakeLists.txt` 版本一致的 `v主版本.次版本.修订号` 标签后，全部平台通过才会创建 GitHub Release，附 Windows 安装程序、便携 ZIP、Linux 和 macOS 的 `.tar.gz` 及 `SHA256SUMS.txt`。Linux 和 macOS 的归档是命令行可执行文件及许可证，解压后运行 `./map-previewer` 或 `./mp-inspect`。
+普通构建的产物在对应运行的 **Artifacts** 下。推送与 `CMakeLists.txt` 版本一致的 `v主版本.次版本.修订号` 标签后，全部平台通过才会创建 GitHub Release，附 Windows 安装程序、便携 ZIP、Linux 和 macOS 的 `.tar.gz` 及 `SHA256SUMS.txt`。Linux 和 macOS 的归档包含两个内嵌材质的程序和许可证，解压后运行 `./map-previewer` 或 `./mp-inspect`。
 
 ## 常见问题
 
-**为什么看起来只有色块？** 发行包不带游戏素材。选择包含 `resource_packs/vanilla` 等子目录的游戏数据目录，或在预览器旁的 `game-data.txt` 第一行写入目录路径。检查器使用命令行的游戏数据路径。资源不完整时可查看资源提示。
+**可以删除旧的 `resource_pack/` 目录吗？** 使用内嵌版后，程序旁由旧版生成的基础材质可以移除。先确认不用旧程序、该目录没有自己的修改。源码中的 `resources/resource_pack.zip` 是构建输入，必须保留。旧版 `v1.0.0` 没有内嵌材质，可在「更多 → 选择游戏资源目录」选择游戏的 `data` 目录。
+
+**如何换材质？** 窗口和离线截图按以下优先级查找：`--rp` 追加的资源包（后指定者优先）→ 存档启用的资源包 → 手动选择或用 `--game-data` 指定的游戏数据 → 内嵌材质。`mp-inspect <地图> --auto` 使用存档资源包和内嵌材质，改用目录参数可指定游戏数据。程序不再自动读取旁边的 `game-data.txt`、`resource_pack/` 或环境变量 `MAP_PREVIEWER_GAME_DATA`。更换外部资源文件后用 **Shift+F5** 完整重载。
 
 **“资源提示”是缺了多少个方块吗？** 数字表示去重后的加载或渲染提示条数，同种方块的同一问题出现多次通常只计一次。窗口的统计面板显示部分提示；用 `--clean --capture` 查看输出 JSON 的 `notes`，用 `--strict` 让自动验收遇到提示时失败。
 

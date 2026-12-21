@@ -1,11 +1,11 @@
 #include "storage/world.hpp"
+#include "storage/game_data.hpp"
 #include "storage/nbt.hpp"
 #include <miniz.h>
 #include <fstream>
 #include <set>
 #include <regex>
 #include <cstring>
-#include <cstdlib>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -292,19 +292,15 @@ Snapshot::Snapshot(const Input& in)
     if (title.empty()) {
         title = utf(in.path.stem());
     }
-    auto game = in.game;
-    if (game.empty()) {
-        if (auto* s = std::getenv("MAP_PREVIEWER_GAME_DATA")) {
-            game = pathFromUtf8(s);
-        }
-    }
+    const auto game = findGameData(in.game);
     for (auto& kind : {std::string("resource"), std::string("behavior")}) {
         auto& roots = kind == "resource" ? rp : bp;
-        auto dir = kind + "_packs";
-        if (!game.empty()) {
+        const auto& base = kind == "resource" ? game.resources : game.behaviors;
+        const auto dir = kind + "_packs";
+        if (!base.empty()) {
             for (auto id : {"vanilla_base", "vanilla", "vanilla_netease"}) {
-                if (fs::is_directory(game / dir / id)) {
-                    roots.push_back(game / dir / id);
+                if (fs::is_directory(base / id)) {
+                    roots.push_back(base / id);
                 }
             }
         }
@@ -360,9 +356,6 @@ Snapshot::Snapshot(const Input& in)
         if (fs::is_directory(p)) {
             rp.push_back(p);
         }
-    }
-    if (rp.empty()) {
-        notes.push_back("Vanilla textures unavailable; using material colours.");
     }
     if (in.strict && !notes.empty()) {
         throw std::runtime_error(notes.front());

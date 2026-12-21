@@ -58,10 +58,10 @@ FunctionEnd
 Section "Map Previewer"
     SetOutPath "$INSTDIR"
     SetOverwrite on
-    File "stage\map-previewer.exe"
-    File "stage\mp-inspect.exe"
+    File "@MP_STAGE@\map-previewer.exe"
+    File "@MP_STAGE@\mp-inspect.exe"
     SetOutPath "$INSTDIR\licenses"
-    File "stage\licenses\*.txt"
+    File "@MP_STAGE@\licenses\*.txt"
     SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     ${If} $Standalone != 1

@@ -55,7 +55,7 @@ bool furnitureShape(BlockModel& model,
                     const Faces& faces,
                     const ExtraSurface& extra,
                     const Json& entity);
-using TextureFile = std::function<std::filesystem::path(const std::string&)>;
+using TextureFile = std::function<TextureRef(const std::string&)>;
 void signShape(BlockModel& model,
                const std::string& name,
                const Json& states,

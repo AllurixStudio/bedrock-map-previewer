@@ -29,30 +29,25 @@ void cuboid(Model& model, V3 lo, V3 hi, const Surface& material) {
     box(model, lo, hi, faces);
 }
 
-Surface texture(const std::vector<Path>& roots, const std::string& key, Surface fallback) {
-    for (auto it = roots.rbegin(); it != roots.rend(); ++it) {
-        for (auto ext : {".png", ".tga"}) {
-            auto path = *it / "textures/blocks" / (key + ext);
-            if (fs::is_regular_file(path)) {
-                fallback.texture = path;
-                fallback.tintMask = false;
-                fallback.tint = {1, 1, 1, 1};
-                return fallback;
-            }
-        }
+Surface texture(const blocks::BlockAssets& assets, const std::string& key, Surface fallback) {
+    auto file = assets.textureFile("textures/blocks/" + key);
+    if (!file.empty()) {
+        fallback.texture = std::move(file);
+        fallback.tintMask = false;
+        fallback.tint = {1, 1, 1, 1};
     }
     return fallback;
 }
 
 bool plant(Model& model,
            const State& state,
-           const std::vector<Path>& packs,
+           const blocks::BlockAssets& assets,
            const std::string& name,
            Surface base) {
     const auto& props = state.values;
     base.renderMethod = "alpha_test";
     auto cutout = [&](const std::string& key) {
-        return texture(packs, key, base);
+        return texture(assets, key, base);
     };
     if (name == "small_dripleaf_block" || name == "small_dripleaf") {
         const bool upper = stateNumber(props, "upper_block_bit") != 0;
@@ -158,11 +153,11 @@ bool plant(Model& model,
 
 bool fixtures(Model& model,
               const State& state,
-              const std::vector<Path>& packs,
+              const blocks::BlockAssets& assets,
               const std::string& name,
               Surface base) {
     auto surface = [&](const std::string& key) {
-        return texture(packs, key, base);
+        return texture(assets, key, base);
     };
     auto rotate = [&](float yaw) {
         applyTransform(model, transform({.5f, .5f, .5f}, {0, yaw, 0}, {}));
@@ -310,8 +305,8 @@ bool fixtures(Model& model,
 }
 } // namespace
 
-bool buildSpecialBlock(const State& state, const std::vector<Path>& packs, blocks::BlockModel& result) {
-    if (!state.name.starts_with("minecraft:") || packs.empty()) {
+bool buildSpecialBlock(const State& state, const blocks::BlockAssets& assets, blocks::BlockModel& result) {
+    if (!state.name.starts_with("minecraft:")) {
         return false;
     }
     const bool cube = std::any_of(result.codes.begin(), result.codes.end(), [](const auto& code) {
@@ -333,7 +328,7 @@ bool buildSpecialBlock(const State& state, const std::vector<Path>& packs, block
         }
     }
     Model custom;
-    if (!plant(custom, state, packs, name, material) && !fixtures(custom, state, packs, name, material)) {
+    if (!plant(custom, state, assets, name, material) && !fixtures(custom, state, assets, name, material)) {
         return false;
     }
     if (std::any_of(custom.triangles.begin(), custom.triangles.end(), [](auto& face) {

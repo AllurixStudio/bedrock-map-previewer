@@ -4,5 +4,5 @@
 
 namespace mp {
 // Supplements only missing vanilla shapes. Pack-defined custom geometry has priority.
-bool buildSpecialBlock(const State& state, const std::vector<Path>& packs, blocks::BlockModel& result);
+bool buildSpecialBlock(const State& state, const blocks::BlockAssets& assets, blocks::BlockModel& result);
 } // namespace mp
