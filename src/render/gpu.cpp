@@ -439,6 +439,11 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
         }
     }
     glUniformMatrix4fv(uniform(id, "view"), 1, GL_FALSE, &raster[0][0]);
+    if (!p->fast.ok) {
+        // The guard changes the viewport scale but not its center.
+        glUniform4f(uniform(id, "pixelToClip"), camera.width * .5f, camera.height * .5f, 2.f / rasterWidth,
+                    2.f / rasterHeight);
+    }
     glUniform1i(uniform(id, "wet"), wet);
     glUniform1i(uniform(id, "grid"), grid);
     GLint u = uniform(id, "origin"), h = uniform(id, "cut");

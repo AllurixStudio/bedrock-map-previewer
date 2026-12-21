@@ -2,6 +2,10 @@
 uniform sampler2D tex;
 uniform bool grid;
 in vec2 uv;
+uniform vec4 pixelToClip;
+flat in vec3 planeU;
+flat in vec3 planeV;
+flat in vec3 planeW;
 flat in vec4 rect;
 flat in vec4 tint;
 flat in vec2 material;
@@ -11,7 +15,14 @@ flat in float level;
 out vec4 result;
 void main() {
     // Derivatives require neighbouring fragments, including those discarded below.
-    vec2 gradient = fwidth(uv) * rect.zw;
+    vec2 sampleUV = uv;
+    if (pixelToClip.z > 0. && any(notEqual(planeW, vec3(0.)))) {
+        vec3 pixel = vec3((gl_FragCoord.xy - pixelToClip.xy) * pixelToClip.zw, 1.);
+        float w = dot(planeW, pixel);
+        if (w != 0.)
+            sampleUV = vec2(dot(planeU, pixel), dot(planeV, pixel)) / w;
+    }
+    vec2 gradient = fwidth(sampleUV) * rect.zw;
     bool onGrid = false;
     if (grid) {
         // Measure perpendicular pixel distance. The sum of absolute derivatives
@@ -27,7 +38,7 @@ void main() {
     float lod = clamp(log2(max(max(gradient.x, gradient.y), 1.)) - .35, 0.,
                       min(4., floor(log2(min(rect.z, rect.w)))));
     vec2 texel = exp2(ceil(lod)) * vec2(.5);
-    vec2 address = (rect.xy + clamp(fract(uv) * rect.zw, texel, rect.zw - texel)) / 4096.;
+    vec2 address = (rect.xy + clamp(fract(sampleUV) * rect.zw, texel, rect.zw - texel)) / 4096.;
     vec4 src = textureLod(tex, address, lod);
     float alpha = src.a * tint.a;
     if (material.x == 1. && alpha < .5)
