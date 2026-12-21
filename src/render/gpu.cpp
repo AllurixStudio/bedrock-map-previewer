@@ -36,10 +36,15 @@ GLuint program(const char* vert, const char* frag) {
     return id;
 }
 
-const char* vShader = shaders::terrain_vert;
-const char* fShader = shaders::terrain_frag;
-const char* glassVS = shaders::glass_vert;
-const char* glassFS = shaders::glass_frag;
+struct DrawPrograms {
+    const GLuint world = program(shaders::terrain_vert, shaders::terrain_frag);
+    const GLuint glass = program(shaders::glass_vert, shaders::glass_frag);
+
+    ~DrawPrograms() {
+        glDeleteProgram(world);
+        glDeleteProgram(glass);
+    }
+};
 
 using DrawBase = void(GLAD_API_PTR*)(GLenum, GLint, GLsizei, GLsizei, GLuint);
 
@@ -251,8 +256,8 @@ void valid(const char* where) {
 } // namespace
 
 struct Graphics::Impl {
-    GLuint world = program(vShader, fShader), glass = program(glassVS, glassFS), atlas = 0, model = 0,
-           table = 0, back = 0, quad = 0;
+    std::shared_ptr<const DrawPrograms> programs;
+    GLuint atlas = 0, model = 0, table = 0, back = 0, quad = 0;
     bool filterEnabled = true;
     bool atlasChanged = false;
     std::vector<Vertex> prototypes;
@@ -264,7 +269,8 @@ struct Graphics::Impl {
     GLint viewportLimit[2]{};
     std::map<Key, GPage> loaded;
 
-    Impl() {
+    explicit Impl(const Impl* active)
+        : programs(active ? active->programs : std::make_shared<DrawPrograms>()) {
         glGenTextures(1, &atlas);
         glBindTexture(GL_TEXTURE_2D, atlas);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 4096, 4096, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -288,8 +294,6 @@ struct Graphics::Impl {
     }
 
     ~Impl() {
-        glDeleteProgram(world);
-        glDeleteProgram(glass);
         glDeleteBuffers(1, &model);
         glDeleteTextures(1, &atlas);
         glDeleteTextures(1, &table);
@@ -298,8 +302,8 @@ struct Graphics::Impl {
     }
 };
 
-Graphics::Graphics()
-    : p(std::make_unique<Impl>()) {
+Graphics::Graphics(const Graphics* activeScene)
+    : p(std::make_unique<Impl>(activeScene ? activeScene->p.get() : nullptr)) {
 }
 
 Graphics::~Graphics() = default;
@@ -379,7 +383,7 @@ void Graphics::submit(const Packets& data) {
 
 DrawStats
 Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional<glm::ivec2> depthPixel) {
-    auto id = p->world;
+    auto id = p->programs->world;
     DrawStats stats;
     stats.bytes = p->bytes;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -579,7 +583,7 @@ void Graphics::glass(int w, int h, float px, const std::vector<glm::vec4>& panes
         }
     }
     if (p->loaded.empty()) {
-        auto g = p->glass;
+        auto g = p->programs->glass;
         glUseProgram(g);
         glBindVertexArray(p->quad);
         glUniform2f(uniform(g, "size"), float(w), float(h));
@@ -591,7 +595,7 @@ void Graphics::glass(int w, int h, float px, const std::vector<glm::vec4>& panes
     }
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
     glGenerateMipmap(GL_TEXTURE_2D);
-    auto g = p->glass;
+    auto g = p->programs->glass;
     glUseProgram(g);
     glBindVertexArray(p->quad);
     glUniform2f(uniform(g, "size"), float(w), float(h));

@@ -572,8 +572,10 @@ int exercise(App& app) {
     ensure(!app.failed && app.manifest.delta && app.pages == 2, "Boundary edit should rebuild two pages");
     const auto changed = pixels(app, tmp.root / "changed.png");
     ensure(base.rgba != changed.rgba, "Visible deletion did not affect output");
+    expectSameFrame(changed, pixels(app, tmp.root / "repeat.png"), "Repeated delta frame changed");
     pressF5(app, true);
     ensure(!app.failed && !app.manifest.delta && app.pages == app.manifest.total, "Full reload skipped");
+    ensure(app.cam.position == position && app.cam.matrix() == view, "Full reload moved the camera");
     expectSameFrame(changed, pixels(app, tmp.root / "full.png"), "Delta disagrees with full reload");
     const auto revision = app.manifest.revision;
     const auto* scene = app.gpu.get();

@@ -1,5 +1,5 @@
 #version 330 core
-// A full reload creates a new program. Shared edges must rasterize identically.
+// Shared edges must rasterize identically across draw calls.
 invariant gl_Position;
 layout(location = 0) in uvec4 item;
 uniform bool accelerated;

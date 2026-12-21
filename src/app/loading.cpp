@@ -166,7 +166,7 @@ void App::beginUpload(Manifest incoming) {
     } else if (loading.delta) {
         lastNotes = notes;
     } else {
-        staging = std::make_unique<Graphics>();
+        staging = std::make_unique<Graphics>(gpu.get());
     }
     dirty = true;
 }

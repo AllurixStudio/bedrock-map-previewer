@@ -11,7 +11,8 @@ class Graphics {
     std::unique_ptr<Impl> p;
 
   public:
-    Graphics();
+    // Staging scenes share programs only within the same GL context.
+    explicit Graphics(const Graphics* activeScene = nullptr);
     ~Graphics();
     void submit(const Packets& batch);
     bool enableFilter(bool enable);
