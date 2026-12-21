@@ -247,6 +247,29 @@ GLint uniform(GLuint id, const char* name) {
     return glGetUniformLocation(id, name);
 }
 
+// Use the same pixel centers as the viewport before its clipping guard. Scale
+// once per frame; even at the far corners each direction component is < 2^28
+// and its moment about the fractional eye is < 2^29.
+void setPixelRays(GLuint id, const Camera& camera, Point eyeFraction) {
+    const double slope = std::tan(camera.fov() * .5);
+    const double scale = double(1 << 28) / (1. + slope * (camera.aspect() + 1.));
+    const auto dx = camera.right() * (2. * slope / camera.height);
+    const auto dy = camera.up() * (2. * slope / camera.height);
+    const auto start = -camera.back() + dx * (.5 - camera.width * .5) + dy * (.5 - camera.height * .5);
+    auto set = [&](const char* name, Point value) {
+        const glm::ivec3 fixed(glm::round(value * scale));
+        glUniform3iv(uniform(id, name), 1, &fixed[0]);
+    };
+    set("rayBase", start);
+    set("rayDx", dx);
+    set("rayDy", dy);
+    set("momentBase", glm::cross(eyeFraction, start));
+    set("momentDx", glm::cross(eyeFraction, dx));
+    set("momentDy", glm::cross(eyeFraction, dy));
+    const Vec eye(eyeFraction);
+    glUniform3fv(uniform(id, "eyeFraction"), 1, &eye[0]);
+}
+
 void valid(const char* where) {
     auto code = glGetError();
     if (code != GL_NO_ERROR) {
@@ -439,10 +462,10 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
         }
     }
     glUniformMatrix4fv(uniform(id, "view"), 1, GL_FALSE, &raster[0][0]);
-    if (!p->fast.ok) {
-        // The guard changes the viewport scale but not its center.
-        glUniform4f(uniform(id, "pixelToClip"), camera.width * .5f, camera.height * .5f, 2.f / rasterWidth,
-                    2.f / rasterHeight);
+    const bool stablePlanes = !p->fast.ok && !camera.planar();
+    glUniform1i(uniform(id, "stablePlanes"), stablePlanes);
+    if (stablePlanes) {
+        setPixelRays(id, camera, camera.position - anchor);
     }
     glUniform1i(uniform(id, "wet"), wet);
     glUniform1i(uniform(id, "grid"), grid);

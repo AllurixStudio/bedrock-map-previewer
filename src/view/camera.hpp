@@ -26,6 +26,7 @@ struct Camera : ViewPose {
     bool multisample = true;
     int width = 1280, height = 800;
     double aspect() const;
+    double fov() const;
     Point back() const;
     Point right() const;
     Point up() const;
@@ -47,7 +48,6 @@ struct Camera : ViewPose {
 
   private:
     Point sceneHalfSize{0};
-    double fov() const;
     double focusDistance() const;
 };
 } // namespace mp

@@ -2,10 +2,12 @@
 uniform sampler2D tex;
 uniform bool grid;
 in vec2 uv;
-uniform vec4 pixelToClip;
-flat in vec3 planeU;
-flat in vec3 planeV;
-flat in vec3 planeW;
+uniform bool stablePlanes;
+uniform ivec3 rayBase, rayDx, rayDy;
+uniform ivec3 momentBase, momentDx, momentDy;
+uniform vec3 eyeFraction;
+flat in ivec4 facePlane;
+flat in vec2 textureStart;
 flat in vec4 rect;
 flat in vec4 tint;
 flat in vec2 material;
@@ -13,23 +15,45 @@ flat in float shade;
 in vec3 tile;
 flat in float level;
 out vec4 result;
+// Intersect a pixel ray with a repeating axis-aligned face. Direction and
+// eye x direction are affine in pixel coordinates. Keep the quotient's
+// remainder in integers: clipping and shader optimization cannot flip texels.
+void planeMapping(inout vec2 sampleUV, inout vec2 footprint) {
+    int a = facePlane.x - 1, u = (a + 1) % 3, v = (a + 2) % 3;
+    int plane = facePlane.y;
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec3 ray = rayBase + pixel.x * rayDx + pixel.y * rayDy;
+    ivec3 moment = momentBase + pixel.x * momentDx + pixel.y * momentDy;
+    // Scale both terms equally so the integer plane product stays in range.
+    int divisor = 1 + abs(plane) / 4;
+    ivec3 d = ray / divisor, m = moment / divisor;
+    if (d[a] == 0)
+        return;
+    ivec2 hit = plane * ivec2(d[u], d[v]) + ivec2(-m[v], m[u]);
+    int denominator = abs(d[a]);
+    // GLSL 3.30 leaves the sign of a negative remainder unspecified.
+    ivec2 remainder = abs(hit) % denominator;
+    if ((hit.x < 0) != (d[a] < 0) && remainder.x != 0)
+        remainder.x = denominator - remainder.x;
+    if ((hit.y < 0) != (d[a] < 0) && remainder.y != 0)
+        remainder.y = denominator - remainder.y;
+    vec2 du = vec2(facePlane.z % 3, facePlane.z / 3) - 1.;
+    vec2 dv = vec2(facePlane.w % 3, facePlane.w / 3) - 1.;
+    vec2 local = vec2(remainder) / float(denominator);
+    sampleUV = textureStart + du * local.x + dv * local.y;
+    vec2 slope = vec2(ray[u], ray[v]) / float(ray[a]);
+    vec2 dx = vec2(rayDx[u], rayDx[v]) - slope * float(rayDx[a]);
+    vec2 dy = vec2(rayDy[u], rayDy[v]) - slope * float(rayDy[a]);
+    vec2 extent = (abs(dx) + abs(dy)) * abs((float(plane) - eyeFraction[a]) / float(ray[a]));
+    footprint = abs(du) * extent.x + abs(dv) * extent.y;
+}
+
 void main() {
     // Derivatives require neighbouring fragments, including those discarded below.
     vec2 sampleUV = uv;
     vec2 footprint = fwidth(uv);
-    if (pixelToClip.z > 0. && any(notEqual(planeW, vec3(0.)))) {
-        vec2 center = floor(gl_FragCoord.xy) + .5;
-        vec3 pixel = vec3((center - pixelToClip.xy) * pixelToClip.zw, 1.);
-        float w = dot(planeW, pixel);
-        if (w != 0.) {
-            sampleUV = vec2(dot(planeU, pixel), dot(planeV, pixel)) / w;
-            // Differentiate the same perspective quotient at the pixel center.
-            // A neighbouring fragment can be outside this triangle after clipping.
-            vec2 dx = (vec2(planeU.x, planeV.x) - sampleUV * planeW.x) * pixelToClip.z;
-            vec2 dy = (vec2(planeU.y, planeV.y) - sampleUV * planeW.y) * pixelToClip.w;
-            footprint = (abs(dx) + abs(dy)) / abs(w);
-        }
-    }
+    if (stablePlanes && facePlane.x != 0)
+        planeMapping(sampleUV, footprint);
     vec2 gradient = footprint * rect.zw;
     bool onGrid = false;
     if (grid) {
@@ -48,7 +72,7 @@ void main() {
     vec2 texel = exp2(ceil(lod)) * vec2(.5);
     vec2 address = rect.xy + clamp(fract(sampleUV) * rect.zw, texel, rect.zw - texel);
     vec4 src;
-    if (pixelToClip.z > 0.) {
+    if (stablePlanes) {
         // Match NEAREST_MIPMAP_LINEAR without rounding normalized atlas coordinates.
         int fine = int(floor(lod)), coarse = int(ceil(lod));
         ivec2 pixel = ivec2(address);
