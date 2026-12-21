@@ -51,3 +51,9 @@ Windows 使用 PowerShell 7、MSVC x64 与 [CMake Presets](CMakePresets.json)。
 | 发布 | `./scripts/compile.ps1 -Target package` 或 `cmake --workflow --preset windows-package`；从安装清单生成干净包，检查载荷和 SHA-256。涉及安装器时运行 [安装与卸载测试](tests/windows-package.ps1)。 |
 
 产物仅放 `dist/portable-x64/` 与 `dist/packages/`，构建日志放 `build/logs/`。三端只使用 Git 跟踪的 `resources/resource_pack.zip`。校验 SHA-256 后由 `scripts/embed_pack.py` 生成只读索引和原始字节，分别链接到两个程序。运行时按需解码，禁止自动解压、依赖外置基础材质或读取机器私有配置。保留显式指定的资源目录和存档资源包覆盖机制。归档须通过 `tests/verify_resource_pack.py` 验证两个程序各自包含一次完整载荷，失败不得发布。资源更新需同时提交 ZIP 和 `cmake/Vanilla.cmake` 中的摘要；不要收集客户端目录、个人配置、历史、缓存或存档。不要替用户关闭窗口或覆盖运行时数据。交付说明应列出实际测试的平台、可用产物和仍需人工确认的差异；有预设不代表已在该平台通过验证。
+
+## GitHub 发布
+
+- 先更新 `CMakeLists.txt` 中的版本号，将版本提交推到 `main`，等 [Build and test](.github/workflows/build.yml) 三端全部通过，再给该提交打 `vX.Y.Z` 标签。标签只触发 [Release](.github/workflows/release.yml)，复用同一提交、同一次 `main` 推送构建的产物。PR、手动构建和其他提交的包不能替代。更改平台任务名或产物名时，同步 [发布校验脚本](scripts/ci/prepare_release.py)。
+- 标签过早：等构建通过后重跑 Release。仅一端失败：在原构建中重跑失败任务。产物已过期或缺失：在原 `main` 运行中重新生成对应产物，再重跑 Release。不要移动已发布标签。
+- `refresh.same_window` 用纯色材质检查刷新几何与会话；`render.classic_sampling` 在三端用 `MP_NO_COMPUTE=1` 检查斜视角真实材质。两项分别要求同机位逐像素一致。先区分重复绘制、增量刷新与全量重载的差异，再定位问题。

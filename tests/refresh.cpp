@@ -531,6 +531,39 @@ int checkSignRefresh(App& app) {
     return 0;
 }
 
+void setBoundaryView(App& app) {
+    app.cam.yaw = 21;
+    app.cam.pitch = 40;
+    app.cam.focus(Point(8, 12, 24), 39);
+    app.cut = 21;
+    app.grid = true;
+}
+
+// Use the original oblique view and real repeating stone texture. Running this
+// with MP_NO_COMPUTE also exercises the macOS rendering path on other hosts.
+int checkClassicSampling(App& app) {
+    Temporary tmp;
+    app.history = History(tmp.root / "test-history.json");
+    Input input;
+    input.path = tmp.root / "world";
+    createMap(input.path, -9, 26);
+    app.load(input);
+    waitForRead(app);
+    ensure(app.ready && !app.failed, "Cannot load embedded stone fixture: " + app.toast);
+    setBoundaryView(app);
+    const auto before = pixels(app, tmp.root / "before.png");
+    writeColumn(input.path, false, true);
+    pressF5(app);
+    ensure(!app.failed && app.manifest.delta && app.pages == 2, "Missing two-page stone refresh");
+    const auto after = pixels(app, tmp.root / "after.png");
+    ensure(before.rgba != after.rgba, "Stone deletion was not visible");
+    expectSameFrame(after, pixels(app, tmp.root / "repeat.png"), "Unchanged stone sampling drifted");
+    pressF5(app, true);
+    ensure(!app.failed && !app.manifest.delta, "Full stone reload failed: " + app.toast);
+    expectSameFrame(after, pixels(app, tmp.root / "full.png"), "Stone sampling changed on full reload");
+    return 0;
+}
+
 int exercise(App& app) {
     checkTemporaryLocation();
     checkCameraControls();
@@ -544,6 +577,10 @@ int exercise(App& app) {
     level.close();
     Input input;
     input.path = source;
+    // A solid test texture isolates geometry, view state and page invalidation
+    // from texel selection. The embedded texture has its own exact check.
+    input.game = sessionFolder / "data";
+    fixture::makePack(input.game);
     app.load(input);
     waitForRead(app);
     ensure(app.ready && !app.failed, "Initial open failed: " + app.toast);
@@ -557,10 +594,7 @@ int exercise(App& app) {
     ensure(glm::length(app.cam.eye() - eye + app.cam.back() * 2.5) < 1e-8, "SDL wheel did not fly");
     app.action("minus");
     ensure(glm::length(app.cam.eye() - eye) < 1e-8, "Button did not reverse wheel");
-    app.cam.yaw = 21;
-    app.cam.focus(Point(8, 12, 24), 39);
-    app.cut = 21;
-    app.grid = true;
+    setBoundaryView(app);
     app.action("save");
     const auto view = app.cam.matrix();
     const auto position = app.cam.position;
@@ -652,8 +686,9 @@ int main(int argc, char** argv) try {
     mp::Options options;
     options.width = 800;
     options.height = 600;
-    if (argc == 2 && std::string_view(argv[1]) == "--ice") {
-        const int result = mp::withWindow(options, true, checkIce);
+    const std::string_view mode = argc == 2 ? argv[1] : "";
+    if (mode == "--ice" || mode == "--classic-sampling") {
+        const int result = mp::withWindow(options, true, mode == "--ice" ? checkIce : checkClassicSampling);
         SDL_Quit();
         return result;
     }

@@ -3,7 +3,6 @@ name: Build and test
 on:
   push:
     branches: [main]
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   pull_request:
   workflow_dispatch:
 
@@ -12,7 +11,7 @@ permissions:
 
 concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -38,8 +37,8 @@ jobs:
           $setup = @(Get-ChildItem -LiteralPath dist/packages -Filter '*-setup.exe')
           if ($setup.Count -ne 1) { throw 'Expected one installer' }
           $version = $setup[0].VersionInfo.ProductVersion
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Version mismatch: $version vs $env:GITHUB_REF_NAME"
+          if ($setup[0].Name -ne "MapPreviewer-$version-windows-x64-setup.exe") {
+            throw "Installer name does not match ProductVersion $version"
           }
           ./tests/windows-package.ps1 -Setup $setup[0].FullName
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -48,6 +47,7 @@ jobs:
           path: dist/packages/MapPreviewer-*
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
 
   unix:
     name: ${{ matrix.name }}
@@ -106,33 +106,4 @@ jobs:
           path: MapPreviewer-${{ matrix.archive }}.tar.gz
           if-no-files-found: error
           compression-level: 0
-
-  release:
-    name: Publish a verified version tag
-    needs: [windows, unix]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: artifacts
-          merge-multiple: true
-      - name: Verify archives and publish
-        working-directory: artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          base="MapPreviewer-$version"
-          sha256sum --check "$base-windows-x64-SHA256SUMS.txt"
-          for platform in linux-x64 macos-arm64; do
-            mv "MapPreviewer-$platform.tar.gz" "$base-$platform.tar.gz"
-          done
-          sha256sum "$base"-*.tar.gz "$base"-*.exe "$base"-*.zip > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
-            --title "Map Previewer $GITHUB_REF_NAME" --generate-notes \
-            "$base-windows-x64-setup.exe" "$base-windows-x64-portable.zip" \
-            "$base-linux-x64.tar.gz" "$base-macos-arm64.tar.gz" SHA256SUMS.txt
+          overwrite: true
