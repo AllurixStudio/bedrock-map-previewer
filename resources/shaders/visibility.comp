@@ -14,15 +14,23 @@ uniform vec2 size;
 uniform int sampleCount;
 uniform vec2 subpixel[8];
 shared uint flags[4];
+#define READ_WORD(i) raw[i]
+// @face_decoder
+uvec3 readInstance(uvec4 job, uint lane) {
+    uint at = job.x + lane;
+    if (job.z != 0u)
+        return decodeFace(job.z - 1u, at);
+    return uvec3(raw[at * 3u], raw[at * 3u + 1u], raw[at * 3u + 2u]);
+}
 void main() {
     uint g = gl_WorkGroupID.x, i = gl_LocalInvocationID.x;
     if (i < 4u)
         flags[i] = 0u;
     barrier();
     Work q = jobs[g];
-    uint at = q.item.x + i;
     if (i < q.item.y) {
-        uint packed_xyz = raw[at * 3u], face = raw[at * 3u + 1u];
+        uvec3 instanceData = readInstance(q.item, i);
+        uint packed_xyz = instanceData.x, face = instanceData.y;
         vec3 cell = vec3(uvec3(packed_xyz, packed_xyz >> 8u, packed_xyz >> 16u) & 255u);
         vec4 lo = box[face * 2u], hi = box[face * 2u + 1u];
         if (packed_xyz >= 16777216u) {
@@ -30,7 +38,7 @@ void main() {
             hi[(axis + 1) % 3] += float((packed_xyz >> 24u) & 15u);
             hi[(axis + 2) % 3] += float(packed_xyz >> 28u);
         }
-        if (raw[at * 3u + 2u] != 0u) {
+        if (instanceData.z != 0u) {
             lo.y = 0.;
             hi.y = 1.;
         }

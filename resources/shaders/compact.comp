@@ -9,6 +9,14 @@ layout(std430, binding = 1) readonly buffer Jobs { Work jobs[]; };
 layout(std430, binding = 3) readonly buffer Bits { uint mask[]; };
 layout(std430, binding = 4) readonly buffer Prefix { uint sums[]; };
 layout(std430, binding = 6) writeonly buffer Stream { uvec4 outputData[]; };
+#define READ_WORD(i) raw[i]
+// @face_decoder
+uvec3 readInstance(uvec4 job, uint lane) {
+    uint at = job.x + lane;
+    if (job.z != 0u)
+        return decodeFace(job.z - 1u, at);
+    return uvec3(raw[at * 3u], raw[at * 3u + 1u], raw[at * 3u + 2u]);
+}
 void main() {
     uint g = gl_WorkGroupID.x, i = gl_LocalInvocationID.x, bit = 1u << (i & 31u), s = i / 32u;
     uint m = mask[4u * g + s];
@@ -17,6 +25,5 @@ void main() {
     uint index = sums[g] + bitCount(m & (bit - 1u));
     for (uint j = 0u; j < s; j++)
         index += bitCount(mask[g * 4u + j]);
-    uint k = (jobs[g].item.x + i) * 3u;
-    outputData[index] = uvec4(raw[k], raw[k + 1u], raw[k + 2u], g);
+    outputData[index] = uvec4(readInstance(jobs[g].item, i), g);
 }

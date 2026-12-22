@@ -12,6 +12,9 @@ void App::benchmark() {
     report["first_page_s"] = first;
     report["pages"] = pages;
     report["gpu_instance_bytes"] = gpu->bytes();
+    report["raw_instance_bytes"] = gpu->rawBytes();
+    report["gpu_reserved_instance_bytes"] = gpu->reservedBytes();
+    report["mapped_instance_bytes"] = gpu->spilledBytes();
     report["notes"] = notes;
     report["device"] = (const char*)glGetString(GL_RENDERER);
     GLint samples = 0;

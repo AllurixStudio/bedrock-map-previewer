@@ -309,7 +309,8 @@ void App::renderUI() {
                     "主键盘 = / − 调速   ·   右侧 + / − 前进后退",
                     "M 切书签    B 地点    更多切明暗",
                     "[ ] 剖切    Tab 隐藏 / 显示界面",
-                    "已内置基础贴图 · 更多 → 选择游戏资源目录可替换"};
+                    "已内置基础贴图 · 更多 → 选择游戏资源目录可替换",
+                    "大地图自动分批绘制，临时缓存位于程序旁的 temp/"};
         } else {
             info = {"子区块  " + std::to_string(m.records) + "    绘制页  " + std::to_string(m.total),
                     "可见页  " + std::to_string(stats.visible) + "    实例缓冲  " +
@@ -317,6 +318,10 @@ void App::renderUI() {
                     "首批  " + std::to_string(int(first * 1000)) + " ms    全部  " +
                         std::to_string(int(total * 1000)) + " ms",
                     "资源提示  " + std::to_string(notes.size())};
+            if (gpu->spilledBytes()) {
+                info.push_back("按需绘制  " + std::to_string((gpu->spilledBytes() + 1048575) >> 20) +
+                               " MiB");
+            }
             for (size_t i = 0; i < std::min<size_t>(4, notes.size()); i++) {
                 info.push_back(notes[i]);
             }

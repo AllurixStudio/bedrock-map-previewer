@@ -29,7 +29,13 @@ add_library(mp_world STATIC
 target_include_directories(mp_world SYSTEM PUBLIC "${glm_dir}")
 target_link_libraries(mp_world PUBLIC mp_assets PRIVATE miniz leveldb)
 
-add_library(mp_gpu STATIC render/gpu.cpp view/camera.cpp render/visibility.cpp)
+add_library(mp_gpu STATIC
+    render/gpu.cpp
+    render/face_codec.cpp
+    render/page_cache.cpp
+    render/visibility.cpp
+    view/camera.cpp
+)
 target_link_libraries(mp_gpu PUBLIC mp_world mp_ui)
 add_library(mp_app STATIC
     app/app.cpp

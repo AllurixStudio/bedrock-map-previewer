@@ -1,7 +1,11 @@
 #version 330 core
 // Shared edges must rasterize identically across draw calls.
 invariant gl_Position;
-layout(location = 0) in uvec4 item;
+layout(location = 0) in uvec4 instanceData;
+uniform usamplerBuffer pageData;
+uniform int pageOffset;
+#define READ_WORD(i) texelFetch(pageData, int(i)).r
+// @face_decoder
 uniform bool accelerated;
 uniform samplerBuffer job;
 uniform samplerBuffer models;
@@ -19,6 +23,9 @@ flat out float shade;
 out vec3 tile;
 flat out float level;
 void main() {
+    uvec4 item = instanceData;
+    if (pageOffset >= 0 && !accelerated)
+        item.xyz = decodeFace(uint(pageOffset), uint(gl_InstanceID));
     vec3 cell = vec3(uvec3(item.x, item.x >> 8u, item.x >> 16u) & 255u);
     // The first six vertices draw the full face. Later groups of six
     // reconstruct individual blocks from the same packed rectangle.

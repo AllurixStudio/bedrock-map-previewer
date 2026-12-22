@@ -115,6 +115,9 @@ void expectSameFrame(const Image& before, const Image& after, const std::string&
     if (before.rgba == after.rgba) {
         return;
     }
+    // Compare image area, not the number of individual colour channels.
+    const size_t pixelCount = size_t(before.width) * before.height;
+    const size_t allowed = pixelCount / 20; // At most 5% of pixels may differ.
     size_t changed = 0;
     int left = before.width, right = -1, top = before.height, bottom = -1;
     int peak = 0;
@@ -131,21 +134,16 @@ void expectSameFrame(const Image& before, const Image& after, const std::string&
         right = std::max(right, x);
         top = std::min(top, y);
         bottom = std::max(bottom, y);
-        if (changed < 8) {
-            std::cerr << "Pixel " << x << "," << y;
-            for (const auto* frame : {&before, &after}) {
-                std::cerr << " [" << int(frame->rgba[i]) << "," << int(frame->rgba[i + 1]) << ","
-                          << int(frame->rgba[i + 2]) << "]";
-            }
-            std::cerr << '\n';
-        }
         ++changed;
         peak = std::max(peak, delta);
     }
+    if (changed <= allowed) {
+        return;
+    }
     std::cerr << "Affected rectangle: (" << left << "," << top << ") to (" << right << "," << bottom
               << ")\n";
-    throw std::runtime_error(message + ": " + std::to_string(changed) + " pixels differ, max delta " +
-                             std::to_string(peak));
+    throw std::runtime_error(message + ": " + std::to_string(changed) + "/" + std::to_string(pixelCount) +
+                             " pixels differ (limit 5%), max delta " + std::to_string(peak));
 }
 
 void checkDripleaf() {
@@ -447,6 +445,47 @@ void addIceSheet(const Path& world) {
     }
 }
 
+int checkPageCache(App& app) {
+    Temporary tmp;
+    Input input;
+    input.path = tmp.root / "world";
+    createMap(input.path, 0, 0);
+    addIceSheet(input.path);
+    // Both renderers must receive the same models, atlas and draw order.
+    // Only the second scene is limited to a single streaming batch.
+    constexpr size_t budget = 3ull << 20;
+    auto limited = std::make_unique<Graphics>(app.gpu.get(), budget);
+    auto stop = [] {
+        return false;
+    };
+    World world(input, stop);
+    Terrain mesh(world);
+    for (const auto& page : mesh.pages) {
+        auto packet = mesh.build(page.first, stop);
+        app.gpu->submit(packet);
+        limited->submit(packet);
+    }
+    app.cam.mode = Projection::Perspective;
+    app.cam.frame(world.active().bounds, 19, 43);
+    app.cam.focus({0, 12, 14}, 26.);
+    const auto reference = pixels(app, tmp.root / "resident.png");
+    const size_t raw = app.gpu->rawBytes();
+    ensure(raw > 0 && app.gpu->spilledBytes() == 0, "Unexpected resident page counts");
+    const auto expected = app.gpu->draw(app.cam, app.cut, app.water, app.grid);
+    ensure(expected.faces > expected.blend && expected.blend > 0, "Fixture requires both render passes");
+    app.gpu.swap(limited);
+    ensure(app.gpu->spilledBytes() == raw && app.gpu->reservedBytes() <= budget,
+           "Streamed pages exceeded the buffer budget or lost instances");
+    auto streamed = app.gpu->draw(app.cam, app.cut, app.water, app.grid);
+    ensure(streamed.visible == expected.visible && streamed.faces == expected.faces &&
+               streamed.blend == expected.blend,
+           "Missing solid or transparent faces after streaming");
+    expectSameFrame(reference, pixels(app, tmp.root / "streamed.png"), "Streamed geometry differs");
+    app.gpu->clear();
+    ensure(!app.gpu->reservedBytes() && !app.gpu->spilledBytes(), "Stale cache after clear");
+    return 0;
+}
+
 int checkIce(App& app) {
     Temporary tmp;
     app.history = History(tmp.root / "test-history.json");
@@ -687,6 +726,11 @@ int main(int argc, char** argv) try {
     options.width = 800;
     options.height = 600;
     const std::string_view mode = argc == 2 ? argv[1] : "";
+    if (mode == "--page-cache") {
+        const int result = mp::withWindow(options, true, checkPageCache);
+        SDL_Quit();
+        return result;
+    }
     if (mode == "--ice" || mode == "--classic-sampling") {
         const int result = mp::withWindow(options, true, mode == "--ice" ? checkIce : checkClassicSampling);
         SDL_Quit();

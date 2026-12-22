@@ -1,7 +1,8 @@
 #include "shaders.hpp"
 #include "RmlUi_Include_GL3.h"
 #include "render/gpu.hpp"
-#include "render/visibility.hpp"
+#include "render/page_cache.hpp"
+#include "render/face_codec.hpp"
 #include <stb_image_write.h>
 #include <fstream>
 #include <iostream>
@@ -49,31 +50,55 @@ struct DrawPrograms {
 using DrawBase = void(GLAD_API_PTR*)(GLenum, GLint, GLsizei, GLsizei, GLuint);
 
 struct Buffers {
-    GLuint vbo = 0, vao = 0;
-    int n = 0, base = 0;
-    bool pooled = false;
+    GLuint vbo = 0, vao = 0, texture = 0;
+    int n = 0, base = 0, wordOffset = -1;
+    size_t bytes = 0;
+    DrawArena* arena = nullptr;
+    PageCache* cache = nullptr;
+    std::unique_ptr<Mapped> mapped;
 
-    void upload(const std::vector<Instance>& data, DrawArena* arena = nullptr) {
+    void upload(std::span<const Instance> data, PageCache& owner, bool solid = false, bool fast = false) {
         if (data.empty()) {
             return;
         }
+        cache = &owner;
         n = int(data.size());
-        if (arena) {
-            pooled = true;
-            vbo = arena->data;
-            base = arena->used;
-            arena->used += n;
-        } else {
-            glGenBuffers(1, &vbo);
+        std::vector<uint32_t> words;
+        if (solid && owner.supportsPacking()) {
+            words = packFaces(data);
+        }
+        if (solid && (fast || !words.empty())) {
+            const int slots = words.empty() ? n : int((words.size() + 2) / 3);
+            arena = owner.acquire(slots);
+            if (arena) {
+                ++arena->live;
+                vbo = arena->data;
+                base = arena->used;
+                arena->used += slots;
+            }
+        }
+        if (!arena && !owner.reserve(data.size_bytes())) {
+            mapped = owner.store(data);
+            return;
         }
         glGenVertexArrays(1, &vao);
         glBindVertexArray(vao);
-        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        if (arena && !words.empty()) {
+            texture = arena->textureBuffer();
+            wordOffset = base * 3;
+            bytes = words.size() * sizeof(uint32_t);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferSubData(GL_ARRAY_BUFFER, base * sizeof(Instance), bytes, words.data());
+            return;
+        }
+        bytes = data.size_bytes();
         if (arena) {
-            glBufferSubData(GL_ARRAY_BUFFER, base * sizeof(Instance), data.size() * sizeof(Instance),
-                            data.data());
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferSubData(GL_ARRAY_BUFFER, base * sizeof(Instance), bytes, data.data());
         } else {
-            glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(Instance), data.data(), GL_STATIC_DRAW);
+            glGenBuffers(1, &vbo);
+            glBindBuffer(GL_ARRAY_BUFFER, vbo);
+            glBufferData(GL_ARRAY_BUFFER, bytes, data.data(), GL_STATIC_DRAW);
         }
         glEnableVertexAttribArray(0);
         glVertexAttribIPointer(0, 3, GL_UNSIGNED_INT, sizeof(Instance),
@@ -82,13 +107,19 @@ struct Buffers {
     }
 
     void draw() const {
-        if (n) {
+        if (mapped) {
+            cache->draw(*mapped, 0, n, 1);
+        } else if (n) {
             glBindVertexArray(vao);
             glDrawArraysInstanced(GL_TRIANGLES, 0, 6, n);
         }
     }
 
     void drawRange(int first, int count, DrawBase drawBase, int cells = 1) const {
+        if (mapped) {
+            cache->draw(*mapped, first, count, cells);
+            return;
+        }
         if (count == n && drawBase) {
             draw();
             return;
@@ -111,7 +142,12 @@ struct Buffers {
         if (vao) {
             glDeleteVertexArrays(1, &vao);
         }
-        if (!pooled && vbo) {
+        if (arena) {
+            if (--arena->live == 0) {
+                arena->used = 0;
+            }
+        } else if (vbo) {
+            cache->release(bytes);
             glDeleteBuffers(1, &vbo);
         }
     }
@@ -172,8 +208,10 @@ struct GPage {
 
     // Merging a liquid plane appends it after unmerged faces, irrespective of depth.
     // Bin once at upload so neighbouring pages share a single bottom-to-top order.
-    void
-    uploadBlend(const std::vector<Instance>& faces, const std::vector<Vertex>& vertices, bool classic) {
+    void uploadBlend(const std::vector<Instance>& faces,
+                     const std::vector<Vertex>& vertices,
+                     bool classic,
+                     PageCache& cache) {
         if (faces.empty()) {
             return;
         }
@@ -214,9 +252,9 @@ struct GPage {
             if (classic && merged) {
                 auto ordered = faces;
                 prepareCloseUp(ordered);
-                blend.upload(ordered);
+                blend.upload(ordered, cache);
             } else {
-                blend.upload(faces);
+                blend.upload(faces, cache);
             }
             return;
         }
@@ -236,7 +274,7 @@ struct GPage {
         if (classic && merged) {
             prepareCloseUp(ordered);
         }
-        blend.upload(ordered);
+        blend.upload(ordered, cache);
     }
 
     Bounds b;
@@ -284,16 +322,17 @@ struct Graphics::Impl {
     bool filterEnabled = true;
     bool atlasChanged = false;
     std::vector<Vertex> prototypes;
-    size_t capacity = 0, bytes = 0;
+    size_t capacity = 0, bytes = 0, raw = 0;
     int width = 0, height = 0;
-    std::deque<DrawArena> arenas;
+    PageCache cache;
     Accelerator fast;
     DrawBase drawBase = nullptr;
     GLint viewportLimit[2]{};
     std::map<Key, GPage> loaded;
 
-    explicit Impl(const Impl* active)
-        : programs(active ? active->programs : std::make_shared<DrawPrograms>()) {
+    Impl(const Impl* active, size_t budget)
+        : programs(active ? active->programs : std::make_shared<DrawPrograms>())
+        , cache(budget) {
         glGenTextures(1, &atlas);
         glBindTexture(GL_TEXTURE_2D, atlas);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 4096, 4096, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -325,8 +364,8 @@ struct Graphics::Impl {
     }
 };
 
-Graphics::Graphics(const Graphics* activeScene)
-    : p(std::make_unique<Impl>(activeScene ? activeScene->p.get() : nullptr)) {
+Graphics::Graphics(const Graphics* activeScene, size_t budget)
+    : p(std::make_unique<Impl>(activeScene ? activeScene->p.get() : nullptr, budget)) {
 }
 
 Graphics::~Graphics() = default;
@@ -338,7 +377,8 @@ bool Graphics::enableFilter(bool enable) {
 
 void Graphics::clear() {
     p->loaded.clear();
-    p->arenas.clear();
+    p->cache.clear();
+    p->raw = 0;
     p->fast.rectCount = 0;
     p->bytes = 0;
     p->prototypes.clear();
@@ -347,13 +387,33 @@ void Graphics::clear() {
 void Graphics::remove(Key k) {
     auto it = p->loaded.find(k);
     if (it != p->loaded.end()) {
-        p->bytes -= it->second.size;
+        p->raw -= it->second.size;
+        p->bytes -= it->second.solid.bytes + it->second.blend.bytes;
         p->loaded.erase(it);
     }
 }
 
 size_t Graphics::bytes() const {
     return p->bytes;
+}
+
+size_t Graphics::rawBytes() const {
+    return p->raw;
+}
+
+size_t Graphics::reservedBytes() const {
+    return p->cache.reserved();
+}
+
+size_t Graphics::spilledBytes() const {
+    return p->cache.spilled();
+}
+
+bool Graphics::canPatch(size_t bytes) const {
+    // A patch must not need disk I/O after removing a live page. Any two
+    // first-fit arenas opened by the patch together hold at least one full
+    // arena. Account for the last partially filled one as well.
+    return !spilledBytes() && p->cache.canFit(bytes * 2 + DrawArena::capacity * sizeof(Instance));
 }
 
 void Graphics::submit(const Packets& data) {
@@ -389,17 +449,11 @@ void Graphics::submit(const Packets& data) {
     remove(a.key);
     auto& b = p->loaded[a.key];
     b.size = a.bytes();
-    p->bytes += b.size;
+    p->raw += b.size;
     b.b = a.bounds;
-    DrawArena* arena = nullptr;
-    if (p->fast.ok && !a.solid.empty() && a.solid.size() <= DrawArena::capacity) {
-        if (p->arenas.empty() || p->arenas.back().used + a.solid.size() > DrawArena::capacity) {
-            p->arenas.emplace_back();
-        }
-        arena = &p->arenas.back();
-    }
-    b.solid.upload(a.solid, arena);
-    b.uploadBlend(a.blend, p->prototypes, !p->drawBase);
+    b.solid.upload(a.solid, p->cache, true, p->fast.ok);
+    b.uploadBlend(a.blend, p->prototypes, !p->drawBase, p->cache);
+    p->bytes += b.solid.bytes + b.blend.bytes;
     glBindVertexArray(0);
     valid("page upload");
 }
@@ -487,9 +541,13 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
     const auto back = camera.back();
     auto& fast = p->fast;
     bool use = fast.ok && p->filterEnabled && camera.halfHeight() > camera.height * .88 && cut >= 2048 &&
-               wet && p->bytes > 20000000 && camera.depth < 20000;
+               wet && p->raw > 20000000 && camera.depth < 20000;
     std::map<GLuint, std::vector<Work>> groups;
     glUniform1i(uniform(id, "job"), 2);
+    glUniform1i(uniform(id, "pageData"), 3);
+    const GLint pageOffset = uniform(id, "pageOffset");
+    glActiveTexture(GL_TEXTURE3);
+    GLuint boundTexture = 0;
     glUniform1i(uniform(id, "accelerated"), 0);
     if (use) {
         fast.update(p->prototypes);
@@ -514,15 +572,22 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
         }
         Vec offset = Point(k.x, k.y, k.z) - anchor;
         ++stats.visible;
-        if (use && page.solid.pooled) {
+        if (use && page.solid.arena) {
+            const auto& solid = page.solid;
             auto& group = groups[page.solid.vbo];
             for (int i = 0; i < page.solid.n; i += 128) {
                 group.push_back({glm::vec4(offset, 0),
-                                 glm::uvec4(page.solid.base + i, std::min(128, page.solid.n - i), 0, 0)});
+                                 glm::uvec4(solid.texture ? i : solid.base + i, std::min(128, solid.n - i),
+                                            solid.wordOffset + 1, 0)});
             }
         } else {
             glUniform3fv(u, 1, &offset[0]);
             glUniform1i(h, cut - k.y);
+            glUniform1i(pageOffset, page.solid.wordOffset);
+            if (page.solid.texture && boundTexture != page.solid.texture) {
+                boundTexture = page.solid.texture;
+                glBindTexture(GL_TEXTURE_BUFFER, boundTexture);
+            }
             page.solid.draw();
         }
         stats.faces += page.solid.n;
@@ -537,6 +602,8 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
             alpha.push_back({distance, depth, slice, offset, k.y, &page, nearby});
         }
     }
+    glUniform1i(pageOffset, -1);
+    glBindTexture(GL_TEXTURE_BUFFER, 0);
     if (use) {
         glUniform1i(uniform(id, "accelerated"), 1);
         glUniform1i(h, 2048);

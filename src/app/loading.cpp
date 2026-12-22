@@ -84,24 +84,29 @@ void App::update() {
         }
         return;
     }
-    if (auto info = pipe.metadata()) {
-        beginUpload(std::move(*info));
-    }
-    if (!loading.total) {
-        return;
-    }
-    auto slice = Clock::now();
-    Packets pkt;
-    while (pipe.pop(pkt)) {
-        if (!upload(pkt)) {
+    try {
+        if (auto info = pipe.metadata()) {
+            beginUpload(std::move(*info));
+        }
+        if (!loading.total) {
             return;
         }
-        if (!opts.exit && Clock::now() - slice > std::chrono::milliseconds(3)) {
-            break;
+        auto slice = Clock::now();
+        Packets pkt;
+        while (pipe.pop(pkt)) {
+            if (!upload(pkt)) {
+                return;
+            }
+            if (!opts.exit && Clock::now() - slice > std::chrono::milliseconds(3)) {
+                break;
+            }
         }
-    }
-    if (pipe.drained() && pages == loading.expected) {
-        commitLoad();
+        if (pipe.drained() && pages == loading.expected) {
+            commitLoad();
+        }
+    } catch (const std::exception& error) {
+        pipe.cancel();
+        failLoad(error.what());
     }
 }
 
@@ -172,18 +177,8 @@ void App::beginUpload(Manifest incoming) {
 }
 
 bool App::upload(Packets& pkt) {
-    constexpr size_t pageLimit = 768ull << 20;
     constexpr size_t patchLimit = 48ull << 20;
     auto& g = staging ? *staging : *gpu;
-    if (g.bytes() + updateBytes + pkt.page.bytes() > pageLimit) {
-        if (loading.delta) {
-            load(requested, LoadMode::Reload);
-            return false;
-        }
-        pipe.cancel();
-        failLoad("此存档的绘制数据超过 768 MiB，请选择较小的世界或维度");
-        return false;
-    }
     for (auto& note : pkt.notes) {
         lastNotes.push_back(std::move(note));
     }
@@ -192,7 +187,7 @@ bool App::upload(Packets& pkt) {
         for (auto& t : pkt.uploads) {
             updateBytes += t.rgba.size();
         }
-        if (updateBytes > patchLimit) {
+        if (updateBytes > patchLimit || !g.canPatch(updateBytes)) {
             load(requested, LoadMode::Reload);
             return false;
         }

@@ -10,7 +10,19 @@ DrawArena::DrawArena() {
     glBufferData(GL_ARRAY_BUFFER, sizeof(Instance) * capacity, nullptr, GL_STATIC_DRAW);
 }
 
+GLuint DrawArena::textureBuffer() {
+    if (!texture) {
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_BUFFER, texture);
+        glTexBuffer(GL_TEXTURE_BUFFER, GL_R32UI, data);
+    }
+    return texture;
+}
+
 DrawArena::~DrawArena() {
+    if (texture) {
+        glDeleteTextures(1, &texture);
+    }
     glDeleteBuffers(1, &data);
 }
 

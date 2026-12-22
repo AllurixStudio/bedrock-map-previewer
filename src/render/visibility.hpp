@@ -8,8 +8,9 @@
 namespace mp {
 struct DrawArena {
     static constexpr int capacity = 1048576;
-    GLuint data = 0;
-    int used = 0;
+    GLuint data = 0, texture = 0;
+    GLuint textureBuffer();
+    int used = 0, live = 0;
     DrawArena();
     ~DrawArena();
 };
