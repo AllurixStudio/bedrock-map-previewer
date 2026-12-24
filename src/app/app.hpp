@@ -36,7 +36,7 @@ struct App {
     std::string layout, css;
     Manifest manifest, loading;
     size_t pages = 0;
-    bool busy = false, reloading = false, ready = false, dirty = true, failed = false;
+    bool busy = false, streaming = false, reloading = false, ready = false, dirty = true, failed = false;
     bool running = true, water = true, grid = false, clean = false, dark = false, dragging = false,
          moved = false, holdQ = false;
     std::vector<Packets> updates;

@@ -8,6 +8,7 @@
 #include <iostream>
 #include <cmath>
 #include <bit>
+#include <cstddef>
 
 namespace mp {
 namespace {
@@ -39,10 +40,12 @@ GLuint program(const char* vert, const char* frag) {
 
 struct DrawPrograms {
     const GLuint world = program(shaders::terrain_vert, shaders::terrain_frag);
+    const GLuint lod = program(shaders::lod_vert, shaders::lod_frag);
     const GLuint glass = program(shaders::glass_vert, shaders::glass_frag);
 
     ~DrawPrograms() {
         glDeleteProgram(world);
+        glDeleteProgram(lod);
         glDeleteProgram(glass);
     }
 };
@@ -281,6 +284,12 @@ struct GPage {
     size_t size = 0;
 };
 
+struct LodProxy {
+    glm::vec4 low;
+    glm::vec4 high;
+    glm::vec4 color;
+};
+
 GLint uniform(GLuint id, const char* name) {
     return glGetUniformLocation(id, name);
 }
@@ -318,7 +327,7 @@ void valid(const char* where) {
 
 struct Graphics::Impl {
     std::shared_ptr<const DrawPrograms> programs;
-    GLuint atlas = 0, model = 0, table = 0, back = 0, quad = 0;
+    GLuint atlas = 0, model = 0, table = 0, back = 0, quad = 0, lodVao = 0, lodVbo = 0;
     bool filterEnabled = true;
     bool atlasChanged = false;
     std::vector<Vertex> prototypes;
@@ -329,6 +338,7 @@ struct Graphics::Impl {
     DrawBase drawBase = nullptr;
     GLint viewportLimit[2]{};
     std::map<Key, GPage> loaded;
+    size_t lodCapacity = 0;
 
     Impl(const Impl* active, size_t budget)
         : programs(active ? active->programs : std::make_shared<DrawPrograms>())
@@ -343,6 +353,23 @@ struct Graphics::Impl {
         glGenTextures(1, &table);
         glGenTextures(1, &back);
         glGenVertexArrays(1, &quad);
+        glGenVertexArrays(1, &lodVao);
+        glGenBuffers(1, &lodVbo);
+        glBindVertexArray(lodVao);
+        glBindBuffer(GL_ARRAY_BUFFER, lodVbo);
+        glEnableVertexAttribArray(0);
+        glEnableVertexAttribArray(1);
+        glEnableVertexAttribArray(2);
+        glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, sizeof(LodProxy),
+                              reinterpret_cast<const void*>(offsetof(LodProxy, low)));
+        glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, sizeof(LodProxy),
+                              reinterpret_cast<const void*>(offsetof(LodProxy, high)));
+        glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(LodProxy),
+                              reinterpret_cast<const void*>(offsetof(LodProxy, color)));
+        glVertexAttribDivisor(0, 1);
+        glVertexAttribDivisor(1, 1);
+        glVertexAttribDivisor(2, 1);
+        glBindVertexArray(0);
         valid("initialization");
         fast.init();
         glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewportLimit);
@@ -361,6 +388,8 @@ struct Graphics::Impl {
         glDeleteTextures(1, &table);
         glDeleteTextures(1, &back);
         glDeleteVertexArrays(1, &quad);
+        glDeleteVertexArrays(1, &lodVao);
+        glDeleteBuffers(1, &lodVbo);
     }
 };
 
@@ -557,7 +586,63 @@ Graphics::draw(const Camera& camera, int cut, bool wet, bool grid, std::optional
     for (int i = 0; i < 6; i++) {
         planes[i] = mat[3] + (i % 2 == 0 ? mat[i / 2] : -mat[i / 2]);
     }
+    std::set<Key> proxyKeys;
+    std::vector<LodProxy> proxies;
+    if (p->loaded.size() > 2048) {
+        const double scale = camera.height / (2. * std::tan(camera.fov() * .5));
+        const double loadFactor = std::sqrt(double(p->loaded.size()) / 2048.);
+        const double pixelThreshold = std::clamp(12. * loadFactor, 8., 48.);
+        proxies.reserve(p->loaded.size() / 4);
+        for (auto& [k, page] : p->loaded) {
+            const auto& b = page.b;
+            if (!b.valid() || b.y > cut) {
+                continue;
+            }
+            Vec a = Point(b.x - 3, b.y - 3, b.z - 3) - camera.position,
+                t = Point(b.u + 4, b.v + 4, b.w + 4) - camera.position;
+            Vec mid = (a + t) * .5f, r = (t - a) * .5f;
+            if (std::any_of(planes.begin(), planes.end(), [&](auto v) {
+                    return glm::dot(Vec(v), mid) + v.w + glm::dot(glm::abs(Vec(v)), r) < 0;
+                })) {
+                continue;
+            }
+            const double distance = std::max(1., double(glm::length(mid)));
+            const double extent = camera.planar() ? std::max(b.u - b.x + 1, b.w - b.z + 1)
+                                                  : std::max({b.u - b.x + 1, b.v - b.y + 1, b.w - b.z + 1});
+            if (extent * scale / distance >= pixelThreshold) {
+                continue;
+            }
+            const auto low = Point(b.x, b.y, b.z) - anchor;
+            const auto high = Point(b.u + 1, b.v + 1, b.w + 1) - anchor;
+            const uint32_t hash =
+                uint32_t(k.x * 73856093) ^ uint32_t(k.y * 19349663) ^ uint32_t(k.z * 83492791);
+            const float variation = .85f + float(hash & 31u) / 255.f;
+            proxies.push_back({glm::vec4(low, 1.f), glm::vec4(high, 1.f),
+                               glm::vec4(.34f * variation, .48f * variation, .38f * variation, 1.f)});
+            proxyKeys.insert(k);
+        }
+    }
+    if (!proxies.empty()) {
+        glUseProgram(p->programs->lod);
+        glBindVertexArray(p->lodVao);
+        glBindBuffer(GL_ARRAY_BUFFER, p->lodVbo);
+        const size_t bytes = proxies.size() * sizeof(LodProxy);
+        if (bytes > p->lodCapacity) {
+            p->lodCapacity = std::max<size_t>(1 << 20, std::bit_ceil(bytes));
+            glBufferData(GL_ARRAY_BUFFER, p->lodCapacity, nullptr, GL_DYNAMIC_DRAW);
+        }
+        glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, proxies.data());
+        glUniformMatrix4fv(uniform(p->programs->lod, "view"), 1, GL_FALSE, &raster[0][0]);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 36, GLsizei(proxies.size()));
+        glBindVertexArray(0);
+        glUseProgram(id);
+        stats.lod = proxies.size();
+        stats.visible += proxies.size();
+    }
     for (auto& [k, page] : p->loaded) {
+        if (proxyKeys.contains(k)) {
+            continue;
+        }
         auto& b = page.b;
         if (!b.valid() || b.y > cut) {
             continue;

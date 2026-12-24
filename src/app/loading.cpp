@@ -36,6 +36,7 @@ void App::load(Input in, LoadMode mode) {
     start = Clock::now();
     first = total = 0;
     busy = true;
+    streaming = false;
     failed = false;
     reloading = mode != LoadMode::Open && ready;
     panel.clear();
@@ -44,7 +45,8 @@ void App::load(Input in, LoadMode mode) {
     staging.reset();
     pages = 0;
     lastNotes.clear();
-    pipe.start({in, reloading, focus, mode == LoadMode::Refresh && ready ? manifest.revision : 0});
+    pipe.start({in, reloading, focus, mode == LoadMode::Refresh && ready ? manifest.revision : 0,
+                opts.exit || opts.bench});
     dirty = true;
 }
 
@@ -53,7 +55,39 @@ void App::update() {
         toast.clear();
         dirty = true;
     }
+    if (auto e = pipe.problem(); !e.empty()) {
+        if (streaming) {
+            streaming = false;
+            message(e, 18);
+        } else {
+            failLoad(e);
+        }
+        return;
+    }
     if (!busy) {
+        if (!streaming) {
+            return;
+        }
+        auto slice = Clock::now();
+        Packets pkt;
+        try {
+            while (pipe.pop(pkt)) {
+                gpu->submit(pkt);
+                ++pages;
+                dirty = true;
+                if (Clock::now() - slice > std::chrono::milliseconds(3)) {
+                    break;
+                }
+            }
+            if (pipe.drained()) {
+                streaming = false;
+                total = pipe.seconds;
+                dirty = true;
+            }
+        } catch (const std::exception& error) {
+            streaming = false;
+            message(error.what(), 18);
+        }
         return;
     }
     if (auto list = pipe.pickWorld(); !list.empty()) {
@@ -67,10 +101,6 @@ void App::update() {
             failed = true;
             running = false;
         }
-        return;
-    }
-    if (auto e = pipe.problem(); !e.empty()) {
-        failLoad(e);
         return;
     }
     if (pipe.same) {
@@ -101,7 +131,7 @@ void App::update() {
                 break;
             }
         }
-        if (pipe.drained() && pages == loading.expected) {
+        if (pipe.initialReady && pages >= loading.expected) {
             commitLoad();
         }
     } catch (const std::exception& error) {
@@ -119,6 +149,7 @@ void App::failLoad(const std::string& reason) {
         gpu->clear();
     }
     busy = false;
+    streaming = false;
     failed = true;
     message(reason, 18);
     if (opts.exit) {
@@ -236,6 +267,7 @@ void App::commitLoad() {
     manifest = loading;
     notes = std::move(lastNotes);
     ready = true;
+    streaming = manifest.streaming;
     busy = false;
     dirty = true;
     total = std::chrono::duration<double>(Clock::now() - start).count();

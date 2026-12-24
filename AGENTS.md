@@ -57,3 +57,4 @@ Windows 使用 PowerShell 7、MSVC x64 与 [CMake Presets](CMakePresets.json)。
 - 先更新 `CMakeLists.txt` 中的版本号，将版本提交推到 `main`，等 [Build and test](.github/workflows/build.yml) 三端全部通过，再给该提交打 `vX.Y.Z` 标签。标签只触发 [Release](.github/workflows/release.yml)，复用同一提交、同一次 `main` 推送构建的产物。PR、手动构建和其他提交的包不能替代。更改平台任务名或产物名时，同步 [发布校验脚本](scripts/ci/prepare_release.py)。
 - 标签过早：等构建通过后重跑 Release。仅一端失败：在原构建中重跑失败任务。产物已过期或缺失：在原 `main` 运行中重新生成对应产物，再重跑 Release。不要移动已发布标签。
 - `refresh.same_window` 用纯色材质检查刷新几何与会话；`render.classic_sampling` 在三端用 `MP_NO_COMPUTE=1` 检查斜视角真实材质。同机位、同画幅的截图对比允许最多 5% 的像素不同，每个像素只计一次。尺寸、可见页、实例数量、交互与预算仍单独严格校验。`render.page_cache` 和 `render.classic_page_cache` 以同一批网格验证显存常驻与临时映射绘制。
+- 交互加载首批工作集后，`src/streaming` 继续按镜头位置调度后台页；`--capture`、`--bench` 使用完整模式以保证离线验收覆盖整个存档。`src/render/gpu.cpp` 根据页的屏幕像素误差选择完整几何或低成本页代理，代理只用于远景，近景必须保留原方块几何和透明排序。

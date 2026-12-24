@@ -152,6 +152,7 @@ void App::draw() {
                                : manifest.delta ? "delta"
                                                 : "full"},
                       {"visible_pages", stats.visible},
+                      {"lod_pages", stats.lod},
                       {"draw_instances", stats.faces},
                       {"gpu_instance_bytes", stats.bytes},
                       {"raw_instance_bytes", gpu->rawBytes()},

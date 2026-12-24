@@ -1,7 +1,7 @@
 set(decoder "${PROJECT_SOURCE_DIR}/resources/shaders/face_decode.glsl")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${decoder}")
 file(READ "${decoder}" face_decoder)
-foreach(shader IN ITEMS terrain.vert terrain.frag glass.vert glass.frag visibility.comp prefix.comp compact.comp)
+foreach(shader IN ITEMS terrain.vert terrain.frag lod.vert lod.frag glass.vert glass.frag visibility.comp prefix.comp compact.comp)
     set(path "${PROJECT_SOURCE_DIR}/resources/shaders/${shader}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
     string(REPLACE "." "_" variable "${shader}")

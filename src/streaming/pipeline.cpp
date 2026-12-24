@@ -170,7 +170,10 @@ void Pipeline::run() {
                     order.push_back(k);
                 }
             }
-            info.expected = order.size();
+            const size_t initialPages =
+                next.complete || info.delta ? order.size() : std::min(order.size(), size_t(1024));
+            info.expected = initialPages;
+            info.streaming = initialPages < order.size();
             info.scan = std::chrono::duration<double>(Clock::now() - start).count();
             {
                 std::lock_guard lock(mutex);
@@ -182,6 +185,10 @@ void Pipeline::run() {
             }
 
             uint64_t last = uint64_t(-1);
+            size_t built = 0;
+            if (info.expected == 0) {
+                initialReady = true;
+            }
             while (!order.empty() && !stop()) {
                 bool sort = false;
                 {
@@ -218,6 +225,10 @@ void Pipeline::run() {
                 queued += packet.page.bytes() + packet.templates.size() * sizeof(Vertex);
                 pending.push_back(std::move(packet));
                 ++made;
+                ++built;
+                if (built == info.expected) {
+                    initialReady = true;
+                }
             }
             std::lock_guard lock(mutex);
             if (stop()) {
@@ -272,6 +283,7 @@ void Pipeline::start(Request req) {
     meta.reset();
     done = false;
     same = false;
+    initialReady = false;
     made = 0;
     seconds = 0;
     condition.notify_all();
@@ -285,6 +297,7 @@ void Pipeline::cancel() {
     queued = 0;
     meta.reset();
     done = false;
+    initialReady = false;
     condition.notify_all();
 }
 

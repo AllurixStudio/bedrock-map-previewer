@@ -17,6 +17,7 @@ struct Manifest {
     bool delta = false;
     std::vector<Key> removed;
     size_t expected = 0, total = 0, records = 0;
+    bool streaming = false;
     int dim = 0;
     double scan = 0;
 };
@@ -26,6 +27,7 @@ struct Request {
     bool reload = false;
     std::optional<Point> focus;
     uint64_t base = 0;
+    bool complete = false;
 };
 
 class Pipeline {
@@ -45,7 +47,7 @@ class Pipeline {
     void run();
 
   public:
-    std::atomic<bool> done{false}, same{false};
+    std::atomic<bool> done{false}, same{false}, initialReady{false};
     std::atomic<size_t> made{0};
     std::atomic<double> seconds{0};
     Pipeline();

@@ -315,6 +315,7 @@ void App::renderUI() {
             info = {"子区块  " + std::to_string(m.records) + "    绘制页  " + std::to_string(m.total),
                     "可见页  " + std::to_string(stats.visible) + "    实例缓冲  " +
                         std::to_string(stats.bytes >> 20) + " MiB",
+                    "LOD 代理  " + std::to_string(stats.lod) + " 页    近景保真渲染",
                     "首批  " + std::to_string(int(first * 1000)) + " ms    全部  " +
                         std::to_string(int(total * 1000)) + " ms",
                     "资源提示  " + std::to_string(notes.size())};

@@ -3,7 +3,7 @@
 
 namespace mp {
 struct DrawStats {
-    uint64_t visible = 0, bytes = 0, faces = 0, blend = 0;
+    uint64_t visible = 0, bytes = 0, faces = 0, blend = 0, lod = 0;
 };
 
 class Graphics {
