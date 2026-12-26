@@ -3,6 +3,7 @@ function(mp_notice component file)
     install(FILES "${file}" DESTINATION licenses RENAME "${component}.txt")
 endfunction()
 
+mp_notice(MapPreviewer "${PROJECT_SOURCE_DIR}/LICENSE")
 mp_notice(leveldb "${leveldb_dir}/LICENSE")
 mp_notice(crc32c "${crc32c_dir}/LICENSE")
 mp_notice(snappy "${snappy_dir}/COPYING")

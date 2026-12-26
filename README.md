@@ -108,3 +108,7 @@ python3 -B scripts/build.py --test --install
 ```
 
 构建产物位于 `dist/`。平台预设见 [CMakePresets.json](CMakePresets.json)，自动构建见 [GitHub Actions](.github/workflows/build.yml)。
+
+## 许可证
+
+Map Previewer 的原创代码采用 [BSD-3-Clause](LICENSE) 许可证。第三方依赖和内嵌材质包 `resources/resource_pack.zip` 按各自的许可条款使用。
